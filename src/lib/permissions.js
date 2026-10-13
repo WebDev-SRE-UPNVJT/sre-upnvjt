@@ -18,6 +18,7 @@ export const DASHBOARD_MODULE_CATEGORIES = [
     modules: [
       { id: "users", label: "User Management", path: "/users", desc: "Manajemen anggota, role pengguna, dan akun" },
       { id: "roles", label: "Roles & Permissions", path: "/roles", desc: "Konfigurasi hak akses modul dinamis untuk setiap role" },
+      { id: "audit_logs", label: "Audit & Log Login", path: "/dashboard/login-logs", desc: "Riwayat login, forensik keamanan, IP & perangkat pengguna" },
       { id: "departments", label: "Departments & Divisions", path: "/departments", desc: "Struktur departemen dan divisi organisasi" },
       { id: "groups", label: "Kelompok & Mentoring", path: "/groups", desc: "Manajemen kelompok mentoring, pembagian mentor dan anggota" },
     ],

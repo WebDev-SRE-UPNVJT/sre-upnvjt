@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { user, role, department, division } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import { recordLoginAttempt } from "@/lib/loginLogger";
 
 export const authOptions = {
   providers: [
@@ -11,10 +12,19 @@ export const authOptions = {
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        rememberMe: { label: "Remember Me", type: "text" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) {
           throw new Error("Missing email or password");
+        }
+
+        let nextHeaders = null;
+        try {
+          const { headers } = await import("next/headers");
+          nextHeaders = await headers();
+        } catch (e) {
+          // Headers not available in this scope, will fallback to req.headers
         }
 
         const foundUser = await db.query.user.findFirst({
@@ -27,6 +37,14 @@ export const authOptions = {
         });
 
         if (!foundUser) {
+          await recordLoginAttempt({
+            credentials,
+            user: null,
+            status: "FAILED",
+            failureReason: "USER_NOT_FOUND",
+            req,
+            nextHeaders,
+          });
           throw new Error("No user found with this email");
         }
 
@@ -36,14 +54,40 @@ export const authOptions = {
         );
 
         if (!isPasswordValid) {
+          await recordLoginAttempt({
+            credentials,
+            user: {
+              id: foundUser.id.toString(),
+              name: foundUser.name,
+              email: foundUser.email,
+              roleName: foundUser.role?.name,
+            },
+            status: "FAILED",
+            failureReason: "INVALID_PASSWORD",
+            req,
+            nextHeaders,
+          });
           throw new Error("Invalid password");
         }
 
         if (!foundUser.isActive) {
+          await recordLoginAttempt({
+            credentials,
+            user: {
+              id: foundUser.id.toString(),
+              name: foundUser.name,
+              email: foundUser.email,
+              roleName: foundUser.role?.name,
+            },
+            status: "FAILED",
+            failureReason: "ACCOUNT_INACTIVE",
+            req,
+            nextHeaders,
+          });
           throw new Error("This account is inactive");
         }
 
-        return {
+        const authUser = {
           id: foundUser.id.toString(),
           name: foundUser.name,
           email: foundUser.email,
@@ -53,7 +97,19 @@ export const authOptions = {
           departmentName: foundUser.department?.name,
           divisionName: foundUser.division?.name,
           positionName: foundUser.positionName,
+          rememberMe: credentials?.rememberMe === "true" || credentials?.rememberMe === true,
         };
+
+        await recordLoginAttempt({
+          credentials,
+          user: authUser,
+          status: "SUCCESS",
+          failureReason: null,
+          req,
+          nextHeaders,
+        });
+
+        return authUser;
       },
     }),
   ],

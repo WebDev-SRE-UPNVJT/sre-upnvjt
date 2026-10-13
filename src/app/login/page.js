@@ -20,6 +20,7 @@ function LoginFormContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
@@ -157,6 +158,7 @@ function LoginFormContent() {
         redirect: false,
         email,
         password,
+        rememberMe: rememberMe ? "true" : "false",
       });
 
       if (res?.error) {
@@ -336,6 +338,8 @@ function LoginFormContent() {
                 <div className="relative flex items-center justify-center w-4 h-4">
                   <input
                     type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
                     className="peer appearance-none w-4 h-4 border border-white/40 dark:border-white/30 rounded-[3px] checked:bg-yellow-300 dark:checked:bg-[#e8ecc4] checked:border-yellow-300 dark:checked:border-[#e8ecc4] transition-colors cursor-pointer"
                   />
                   <svg

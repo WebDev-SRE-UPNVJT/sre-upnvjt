@@ -52,6 +52,7 @@ export const user = pgTable('user', {
   departmentId: integer('departmentId').references(() => department.id, { onDelete: 'set null' }),
   divisionId: integer('divisionId').references(() => division.id, { onDelete: 'set null' }),
   profilePictureUrl: varchar('profilePictureUrl', { length: 500 }),
+  lastLoginAt: timestamp('lastLoginAt', { mode: 'date' }),
   createdAt: timestamp('createdAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
   updatedAt: timestamp('updatedAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
 });
@@ -803,5 +804,40 @@ export const mentorGroupMemberRelations = relations(mentorGroupMember, ({ one })
     references: [user.id],
   }),
 }));
+
+// 22. Login Activity Logs (Audit & Security)
+export const loginLog = pgTable('loginLog', {
+  id: serial('id').primaryKey(),
+  userId: integer('userId').references(() => user.id, { onDelete: 'set null' }),
+  email: varchar('email', { length: 255 }).notNull(),
+  name: varchar('name', { length: 255 }),
+  roleName: varchar('roleName', { length: 100 }),
+  status: varchar('status', { length: 20 }).notNull(), // 'SUCCESS' | 'FAILED'
+  failureReason: varchar('failureReason', { length: 255 }),
+  ipAddress: varchar('ipAddress', { length: 100 }),
+  city: varchar('city', { length: 150 }),
+  region: varchar('region', { length: 150 }),
+  country: varchar('country', { length: 150 }),
+  isp: varchar('isp', { length: 255 }),
+  isVpn: boolean('isVpn').default(false).notNull(),
+  deviceType: varchar('deviceType', { length: 50 }),      // 'desktop' | 'mobile' | 'tablet'
+  deviceVendor: varchar('deviceVendor', { length: 100 }),  // 'Apple', 'Samsung', etc.
+  deviceModel: varchar('deviceModel', { length: 100 }),    // 'iPhone', etc.
+  os: varchar('os', { length: 100 }),                      // 'Windows', 'iOS', 'Android'
+  osVersion: varchar('osVersion', { length: 50 }),
+  browser: varchar('browser', { length: 100 }),            // 'Chrome', 'Safari', etc.
+  browserVersion: varchar('browserVersion', { length: 50 }),
+  userAgent: text('userAgent'),
+  rememberMe: boolean('rememberMe').default(false).notNull(),
+  createdAt: timestamp('createdAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
+});
+
+export const loginLogRelations = relations(loginLog, ({ one }) => ({
+  user: one(user, {
+    fields: [loginLog.userId],
+    references: [user.id],
+  }),
+}));
+
 
 

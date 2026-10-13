@@ -7,7 +7,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   LayoutDashboard, Users, FileText, CheckSquare, Shield,
-  Settings, LogOut, Menu, X, CreditCard, Box, ChevronLeft, ChevronRight, FolderKanban, ClipboardCheck, FolderOpen, Newspaper, Presentation, ShoppingBag, Handshake, Activity, Trophy, Star, Target, ShieldCheck, Link2, BarChart2, Rocket, Grid3X3, UsersRound, BookOpen
+  Settings, LogOut, Menu, X, CreditCard, Box, ChevronLeft, ChevronRight, FolderKanban, ClipboardCheck, FolderOpen, Newspaper, Presentation, ShoppingBag, Handshake, Activity, Trophy, Star, Target, ShieldCheck, Link2, BarChart2, Rocket, Grid3X3, UsersRound, BookOpen, History
 } from "lucide-react";
 
 import { hasAccess } from "@/lib/permissions";
@@ -78,6 +78,7 @@ export default function DashboardLayout({ children }) {
     // Organization & Team
     { name: t("sidebar.departments"), icon: FileText, href: "/departments", module: "departments" },
     { name: t("sidebar.users"), icon: Users, href: "/users", module: "users" },
+    { name: "Riwayat Login (Audit)", icon: History, href: "/dashboard/login-logs", module: "audit_logs" },
     { name: "Kelompok Mentoring", icon: UsersRound, href: "/groups", module: "groups" },
     { name: t("sidebar.roles"), icon: Shield, href: "/roles", module: "roles" },
     { name: "Form Builder", icon: ClipboardCheck, href: "/forms", module: "forms" },
@@ -111,6 +112,9 @@ export default function DashboardLayout({ children }) {
   ];
 
   const allowedNavItems = navItems.filter(item => {
+    if (item.module === "audit_logs") {
+      return hasAccess(session?.user, "audit_logs", "read") || hasAccess(session?.user, "users", "read");
+    }
     return hasAccess(session?.user, item.module, "read");
   }).sort((a, b) => {
     if (a.href === "/dashboard") return -1;
