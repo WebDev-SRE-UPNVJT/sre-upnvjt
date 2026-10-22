@@ -83,6 +83,7 @@ export default function DashboardLayout({ children }) {
     { name: t("sidebar.roles"), icon: Shield, href: "/roles", module: "roles" },
     { name: "Form Builder", icon: ClipboardCheck, href: "/forms", module: "forms" },
     { name: "TTS Builder", icon: Grid3X3, href: "/tts", module: "tts" },
+    { name: "Log TTS", icon: Grid3X3, href: "/tts-logs", module: "tts_logs" },
     
     // Public & Media
     { name: t("sidebar.articles") || "Content / Berita", icon: Newspaper, href: "/content", module: "content" },
@@ -114,6 +115,13 @@ export default function DashboardLayout({ children }) {
   const allowedNavItems = navItems.filter(item => {
     if (item.module === "audit_logs") {
       return hasAccess(session?.user, "audit_logs", "read") || hasAccess(session?.user, "users", "read");
+    }
+    if (item.module === "tts_logs") {
+      return (
+        hasAccess(session?.user, "tts_logs", "read") ||
+        hasAccess(session?.user, "tts", "read") ||
+        (session?.user?.roleName || "").toUpperCase().includes("MENTOR")
+      );
     }
     return hasAccess(session?.user, item.module, "read");
   }).sort((a, b) => {

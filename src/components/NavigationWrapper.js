@@ -44,6 +44,8 @@ const hiddenHeaderRoutes = [
   "/f",
   "/reset-password",
   "/tts",
+  "/tts-logs",
+  "/tts_logs",
   "/games",
 ];
 

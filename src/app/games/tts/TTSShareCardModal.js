@@ -15,6 +15,8 @@ export default function TTSShareCardModal({
   crosswordData,
   userInputs,
   wordStatuses,
+  wordAttempts = {},
+  attemptHistory = {},
   stats = {
     elapsedTime: 0,
     mistakeCount: 0,
@@ -335,8 +337,8 @@ export default function TTSShareCardModal({
                     fontFamily: "var(--font-montserrat), 'Montserrat', 'Inter', sans-serif",
                     color: "#064e3b",
                     boxShadow: "none",
-                    paddingTop: "170px",
-                    paddingBottom: "115px",
+                    paddingTop: "162px",
+                    paddingBottom: "105px",
                     paddingLeft: "14px",
                     paddingRight: "14px",
                     boxSizing: "border-box",
@@ -374,7 +376,7 @@ export default function TTSShareCardModal({
                       justifyContent: "center",
                       position: "relative",
                       zIndex: 10,
-                      marginBottom: "10px",
+                      marginBottom: "8px",
                       flexShrink: 0,
                     }}
                   >
@@ -397,7 +399,7 @@ export default function TTSShareCardModal({
                         <div
                           style={{
                             aspectRatio: `${crosswordData.cols} / ${crosswordData.rows}`,
-                            height: "175px",
+                            height: "165px",
                             maxWidth: "100%",
                             display: "flex",
                             alignItems: "center",
@@ -558,6 +560,18 @@ export default function TTSShareCardModal({
                         >
                           {stats.score}% SKOR
                         </span>
+                        {stats.mistakeCount > 0 && (
+                          <span
+                            style={{
+                              color: "#dc2626",
+                              fontSize: "8px",
+                              fontWeight: "800",
+                              marginLeft: "3px",
+                            }}
+                          >
+                            • {stats.mistakeCount} Soal Salah
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -590,6 +604,7 @@ export default function TTSShareCardModal({
                         {crosswordData.clues?.across?.map((item) => {
                           const wordKey = `ACROSS-${item.number}`;
                           const isCorrect = Boolean(wordStatuses && wordStatuses[wordKey] === "CORRECT");
+                          const attempts = isCorrect ? 1 : Math.max(wordAttempts[wordKey] || (attemptHistory[wordKey]?.length || 0) || 0, 2);
 
                           return (
                             <div
@@ -617,7 +632,12 @@ export default function TTSShareCardModal({
                                   flex: 1,
                                 }}
                               >
-                                {item.clue}
+                                {item.clue}{" "}
+                                {!isCorrect && (
+                                  <span style={{ color: "#dc2626", fontWeight: "700" }}>
+                                    ({attempts}x gagal)
+                                  </span>
+                                )}
                               </span>
                             </div>
                           );
@@ -642,6 +662,7 @@ export default function TTSShareCardModal({
                         {crosswordData.clues?.down?.map((item) => {
                           const wordKey = `DOWN-${item.number}`;
                           const isCorrect = Boolean(wordStatuses && wordStatuses[wordKey] === "CORRECT");
+                          const attempts = isCorrect ? 1 : Math.max(wordAttempts[wordKey] || (attemptHistory[wordKey]?.length || 0) || 0, 2);
 
                           return (
                             <div
@@ -669,7 +690,12 @@ export default function TTSShareCardModal({
                                   flex: 1,
                                 }}
                               >
-                                {item.clue}
+                                {item.clue}{" "}
+                                {!isCorrect && (
+                                  <span style={{ color: "#dc2626", fontWeight: "700" }}>
+                                    ({attempts || 1}x gagal)
+                                  </span>
+                                )}
                               </span>
                             </div>
                           );
@@ -806,8 +832,8 @@ export default function TTSShareCardModal({
             fontFamily: "var(--font-montserrat), 'Montserrat', 'Inter', sans-serif",
             color: "#064e3b",
             boxShadow: "none",
-            paddingTop: "496px",
-            paddingBottom: "336px",
+            paddingTop: "475px",
+            paddingBottom: "310px",
             paddingLeft: "41px",
             paddingRight: "41px",
             boxSizing: "border-box",
@@ -843,7 +869,7 @@ export default function TTSShareCardModal({
               justifyContent: "center",
               position: "relative",
               zIndex: 10,
-              marginBottom: "29px",
+              marginBottom: "24px",
               flexShrink: 0,
             }}
           >
@@ -866,7 +892,7 @@ export default function TTSShareCardModal({
                 <div
                   style={{
                     aspectRatio: `${crosswordData.cols} / ${crosswordData.rows}`,
-                    height: "510px",
+                    height: "485px",
                     maxWidth: "100%",
                     display: "flex",
                     alignItems: "center",
@@ -1022,6 +1048,18 @@ export default function TTSShareCardModal({
                 >
                   {stats.score}% SKOR
                 </span>
+                {stats.mistakeCount > 0 && (
+                  <span
+                    style={{
+                      color: "#dc2626",
+                      fontSize: "22px",
+                      fontWeight: "800",
+                      marginLeft: "10px",
+                    }}
+                  >
+                    • {stats.mistakeCount} Soal Salah
+                  </span>
+                )}
               </div>
             </div>
 
@@ -1053,6 +1091,7 @@ export default function TTSShareCardModal({
                 {crosswordData.clues?.across?.map((item) => {
                   const wordKey = `ACROSS-${item.number}`;
                   const isCorrect = Boolean(wordStatuses && wordStatuses[wordKey] === "CORRECT");
+                  const attempts = isCorrect ? 1 : Math.max(wordAttempts[wordKey] || (attemptHistory[wordKey]?.length || 0) || 0, 2);
 
                   return (
                     <div
@@ -1080,7 +1119,12 @@ export default function TTSShareCardModal({
                           flex: 1,
                         }}
                       >
-                        {item.clue}
+                        {item.clue}{" "}
+                        {!isCorrect && (
+                          <span style={{ color: "#dc2626", fontWeight: "700" }}>
+                            ({attempts}x gagal)
+                          </span>
+                        )}
                       </span>
                     </div>
                   );
@@ -1105,6 +1149,7 @@ export default function TTSShareCardModal({
                 {crosswordData.clues?.down?.map((item) => {
                   const wordKey = `DOWN-${item.number}`;
                   const isCorrect = Boolean(wordStatuses && wordStatuses[wordKey] === "CORRECT");
+                  const attempts = isCorrect ? 1 : Math.max(wordAttempts[wordKey] || (attemptHistory[wordKey]?.length || 0) || 0, 2);
 
                   return (
                     <div
@@ -1132,7 +1177,12 @@ export default function TTSShareCardModal({
                           flex: 1,
                         }}
                       >
-                        {item.clue}
+                        {item.clue}{" "}
+                        {!isCorrect && (
+                          <span style={{ color: "#dc2626", fontWeight: "700" }}>
+                            ({attempts || 1}x gagal)
+                          </span>
+                        )}
                       </span>
                     </div>
                   );

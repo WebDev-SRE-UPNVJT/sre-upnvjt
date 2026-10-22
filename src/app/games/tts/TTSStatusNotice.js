@@ -56,9 +56,11 @@ export default function TTSStatusNotice({
     return map;
   }, [crosswordData]);
 
-  const wordStatuses = useMemo(() => {
-    if (!crosswordData?.placedWords) return {};
-    const map = {};
+  const { wordStatuses, wordAttempts, attemptHistory } = useMemo(() => {
+    if (!crosswordData?.placedWords) return { wordStatuses: {}, wordAttempts: {}, attemptHistory: {} };
+    const statusMap = {};
+    const attemptsMap = {};
+    const historyMap = {};
 
     let detailedAnswers = null;
     try {
@@ -77,7 +79,9 @@ export default function TTSStatusNotice({
     crosswordData.placedWords.forEach((pw) => {
       const key = `${pw.direction}-${pw.number}`;
       if (isZeroScore) {
-        map[key] = "WRONG";
+        statusMap[key] = "WRONG";
+        attemptsMap[key] = 2;
+        historyMap[key] = [];
         return;
       }
 
@@ -92,15 +96,23 @@ export default function TTSStatusNotice({
         });
 
         if (matched) {
-          map[key] = matched.isCorrect === true ? "CORRECT" : "WRONG";
+          const isCorrect = matched.isCorrect === true;
+          statusMap[key] = isCorrect ? "CORRECT" : "WRONG";
+          attemptsMap[key] = isCorrect
+            ? (matched.attemptsCount || 1)
+            : Math.max(matched.attemptsCount || 0, matched.attemptHistory?.length || 0, 2);
+          historyMap[key] = matched.attemptHistory || [];
           return;
         }
       }
 
       // If no granular answers array, fallback based on score
-      map[key] = subScore > 0 ? "CORRECT" : "WRONG";
+      const isCorrectFallback = subScore > 0;
+      statusMap[key] = isCorrectFallback ? "CORRECT" : "WRONG";
+      attemptsMap[key] = isCorrectFallback ? 1 : 2;
+      historyMap[key] = [];
     });
-    return map;
+    return { wordStatuses: statusMap, wordAttempts: attemptsMap, attemptHistory: historyMap };
   }, [crosswordData, submission]);
 
   if (type === "closed") {
@@ -235,9 +247,9 @@ export default function TTSStatusNotice({
               <div className="text-lg font-black text-amber-400">+{submission?.xpEarned ?? 0} XP</div>
             </div>
             <div className="col-span-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs text-gray-400">
-              <span>{language === "en" ? "Status:" : "Status:"}</span>
-              <span className="font-bold text-emerald-400">
-                {language === "en" ? "Completed (1x Attempt)" : "Selesai (1x Pengerjaan)"}
+              <span>{language === "en" ? "Wrong Questions:" : "Soal Salah:"}</span>
+              <span className={`font-bold ${submission?.wrongCount ? "text-rose-400" : "text-emerald-400"}`}>
+                {submission?.wrongCount ? `${submission.wrongCount} Soal Salah` : "0 (Semua Benar)"}
               </span>
             </div>
           </div>
@@ -275,6 +287,8 @@ export default function TTSStatusNotice({
             crosswordData={crosswordData}
             userInputs={userInputs}
             wordStatuses={wordStatuses}
+            wordAttempts={wordAttempts}
+            attemptHistory={attemptHistory}
             stats={{
               elapsedTime: submission?.timeTakenSeconds || submission?.elapsedSeconds || 120,
               mistakeCount: submission?.wrongCount ?? 0,

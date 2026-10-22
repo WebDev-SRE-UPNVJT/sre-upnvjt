@@ -59,6 +59,7 @@ export const DASHBOARD_MODULE_CATEGORIES = [
       { id: "forms", label: "Form Builder", path: "/forms", desc: "Pembuat form kustom dinamis dan integrasi spreadsheet" },
       { id: "quiz", label: "Quiz Builder", path: "/quiz", desc: "Kuis interaktif berhadiah XP untuk anggota" },
       { id: "tts", label: "TTS (Crossword) Builder", path: "/tts", desc: "Permainan teka-teki silang interaktif" },
+      { id: "tts_logs", label: "Log TTS (Jawaban & Mentoring)", path: "/tts-logs", desc: "Riwayat percobaan pengerjaan TTS, rekaman jawaban salah per kata, dan monitoring kelompok mentoring" },
     ],
   },
 ];

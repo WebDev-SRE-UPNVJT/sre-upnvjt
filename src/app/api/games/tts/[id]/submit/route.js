@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { ttsCrossword, ttsQuestion, task, taskSubmission, memberProfile, xpTransaction, user } from "@/db/schema";
+import { ttsCrossword, ttsQuestion, ttsSubmission, task, taskSubmission, memberProfile, xpTransaction, user } from "@/db/schema";
 import { eq, and, desc } from "drizzle-orm";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
@@ -28,7 +28,10 @@ export async function POST(req, { params }) {
 
     const body = await req.json();
     const {
-      userAnswers = {}, // { [questionId]: "ANSWER" } or answers array
+      userAnswers = {}, // { [questionId]: "ANSWER" }
+      wordStatuses = {},
+      wordAttempts = {},
+      attemptHistory = {},
       mistakeCount = 0,
       elapsedTime = 0,
       taskId = null,
@@ -54,22 +57,69 @@ export async function POST(req, { params }) {
       return NextResponse.json({ error: "TTS ini belum memiliki pertanyaan" }, { status: 400 });
     }
 
-    // 2. Evaluate answers
+    // 2. Evaluate answers and collect trial attempt history
     let correctCount = 0;
     let wrongCount = 0;
     const detailedAnswers = [];
+    const usedHistoryKeys = new Set();
 
     questions.forEach((q) => {
       const cleanExpected = String(q.answer || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
       const rawUserAns = userAnswers[q.id] || userAnswers[String(q.id)] || userAnswers[q.clue] || "";
       const cleanUserAns = String(rawUserAns).toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-      // If user answered with placeholder or revealed indicator, it's NOT correct
+      // 2a. Match attempt history for this question
+      let historyList = [];
+      let attemptsCount = 0;
+
+      // Check if attemptHistory directly has key by q.id
+      if (attemptHistory[q.id] && Array.isArray(attemptHistory[q.id])) {
+        historyList = attemptHistory[q.id];
+        attemptsCount = wordAttempts[q.id] || historyList.length;
+        usedHistoryKeys.add(String(q.id));
+      } else if (attemptHistory[String(q.id)] && Array.isArray(attemptHistory[String(q.id)])) {
+        historyList = attemptHistory[String(q.id)];
+        attemptsCount = wordAttempts[String(q.id)] || historyList.length;
+        usedHistoryKeys.add(String(q.id));
+      } else {
+        // Find by word key ("ACROSS-1", "DOWN-2", etc.)
+        for (const [key, hist] of Object.entries(attemptHistory)) {
+          if (!usedHistoryKeys.has(key) && Array.isArray(hist) && hist.length > 0) {
+            // If any answer matches or if last answer is correct or if status matches
+            const lastHist = String(hist[hist.length - 1] || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+            const hasExactExpected = hist.some((h) => String(h).toUpperCase().replace(/[^A-Z0-9]/g, "") === cleanExpected);
+            if (hasExactExpected || lastHist === cleanExpected || wordStatuses[key] === "CORRECT") {
+              historyList = hist;
+              attemptsCount = wordAttempts[key] || hist.length;
+              usedHistoryKeys.add(key);
+              break;
+            }
+          }
+        }
+
+        // Fallback: match any unused key with same length or remaining
+        if (historyList.length === 0) {
+          for (const [key, hist] of Object.entries(attemptHistory)) {
+            if (!usedHistoryKeys.has(key) && Array.isArray(hist) && hist.length > 0) {
+              const histSample = String(hist[0] || "").replace(/[^A-Z0-9]/g, "");
+              if (histSample.length === cleanExpected.length || cleanUserAns === "REVEALED_AFTER_WRONG") {
+                historyList = hist;
+                attemptsCount = wordAttempts[key] || hist.length;
+                usedHistoryKeys.add(key);
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      const lastAttemptTyped = historyList.length > 0 ? String(historyList[historyList.length - 1]).toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
+
       const isCorrect =
         cleanUserAns !== "REVEALED_AFTER_WRONG" &&
         cleanUserAns !== "KUNCI_DIBUKA_KARENA_SALAH" &&
         cleanExpected.length > 0 &&
-        cleanExpected === cleanUserAns;
+        (cleanExpected === cleanUserAns || cleanExpected === lastAttemptTyped);
 
       if (isCorrect) {
         correctCount += 1;
@@ -77,12 +127,31 @@ export async function POST(req, { params }) {
         wrongCount += 1;
       }
 
+      // Display string for user answer
+      let displayUserAns = "-";
+      if (isCorrect) {
+        displayUserAns = cleanExpected;
+      } else if (cleanUserAns === "REVEALED_AFTER_WRONG" || cleanUserAns === "KUNCI_DIBUKA_KARENA_SALAH" || !cleanUserAns) {
+        displayUserAns = lastAttemptTyped ? `${lastAttemptTyped} (Kunci Dibuka)` : "[Kunci Dibuka Otomatis]";
+      } else {
+        displayUserAns = cleanUserAns;
+      }
+
+      const finalAttemptsCount = isCorrect
+        ? Math.max(attemptsCount, historyList.length, 1)
+        : Math.max(attemptsCount, historyList.length, 2);
+
       detailedAnswers.push({
         questionId: q.id,
         clue: q.clue,
-        userAnswer: cleanUserAns === "REVEALED_AFTER_WRONG" ? "[Otomatis Terbuka / Keliru]" : (cleanUserAns || "-"),
+        userAnswer: displayUserAns,
         correctAnswer: cleanExpected,
         isCorrect,
+        status: isCorrect
+          ? (finalAttemptsCount > 1 ? "CORRECT_AFTER_ATTEMPTS" : "CORRECT")
+          : "REVEALED_AFTER_WRONG",
+        attemptsCount: finalAttemptsCount,
+        attemptHistory: historyList,
       });
     });
 
@@ -317,6 +386,33 @@ export async function POST(req, { params }) {
       }
     }
 
+    // 8. Record to ttsSubmission table for centralized forensic logs & mentoring tracking
+    let ttsSubmissionRecord = null;
+    try {
+      const [newTtsSub] = await db
+        .insert(ttsSubmission)
+        .values({
+          crosswordId: crossword.id,
+          memberId: memberId,
+          taskId: linkedTask?.id || null,
+          taskSubmissionId: submissionRecord?.id || null,
+          score: score,
+          correctCount: correctCount,
+          wrongCount: wrongCount,
+          mistakeAttempts: totalWrongAttempts,
+          totalQuestions: totalQuestions,
+          xpEarned: xpEarned,
+          timeTakenSeconds: elapsedTime,
+          answers: detailedAnswers,
+          status: "COMPLETED",
+          submittedAt: new Date(),
+        })
+        .returning();
+      ttsSubmissionRecord = newTtsSub;
+    } catch (dbErr) {
+      console.error("[TTS Submit] Error recording ttsSubmission:", dbErr);
+    }
+
     return NextResponse.json({
       success: true,
       score,
@@ -331,6 +427,7 @@ export async function POST(req, { params }) {
       taskId: linkedTask?.id || null,
       taskTitle: linkedTask?.title || null,
       submissionId: submissionRecord?.id || null,
+      ttsSubmissionId: ttsSubmissionRecord?.id || null,
       detailedAnswers,
       message: "Jawaban TTS berhasil dinilai dan dicatat ke sistem!",
     });

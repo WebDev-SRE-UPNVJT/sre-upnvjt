@@ -196,6 +196,7 @@ export default function TTSParticipantPlayer({ puzzleData, onBackUrl = "/member/
   const [userInputs, setUserInputs] = useState({});
   const [wordStatuses, setWordStatuses] = useState({}); // { "ACROSS-1": "CORRECT" | "WRONG" | "REVEALED" }
   const [wordAttempts, setWordAttempts] = useState({}); // { "ACROSS-1": 1 }
+  const [attemptHistory, setAttemptHistory] = useState({}); // { "ACROSS-1": ["INPUT1", "INPUT2"] }
 
   // Focus Modal Answering State
   const [activeWord, setActiveWord] = useState(null);
@@ -447,7 +448,13 @@ export default function TTSParticipantPlayer({ puzzleData, onBackUrl = "/member/
   };
 
   const handleSubmitAnswers = useCallback(
-    async (finalStatuses = wordStatuses, finalInputs = userInputs, currentMistakes = mistakeCount) => {
+    async (
+      finalStatuses = wordStatuses,
+      finalInputs = userInputs,
+      currentMistakes = mistakeCount,
+      finalAttempts = wordAttempts,
+      finalHistory = attemptHistory
+    ) => {
       if (hasSubmitted || isSubmitting) return;
       setIsSubmitting(true);
 
@@ -480,6 +487,8 @@ export default function TTSParticipantPlayer({ puzzleData, onBackUrl = "/member/
           body: JSON.stringify({
             userAnswers: answersMap,
             wordStatuses: finalStatuses,
+            wordAttempts: finalAttempts,
+            attemptHistory: finalHistory,
             mistakeCount: currentMistakes,
             elapsedTime,
             taskId: taskId || null,
@@ -497,7 +506,7 @@ export default function TTSParticipantPlayer({ puzzleData, onBackUrl = "/member/
         setIsSubmitting(false);
       }
     },
-    [hasSubmitted, isSubmitting, puzzleData, crosswordData, wordStatuses, userInputs, mistakeCount, elapsedTime, taskId]
+    [hasSubmitted, isSubmitting, puzzleData, crosswordData, wordStatuses, userInputs, mistakeCount, wordAttempts, attemptHistory, elapsedTime, taskId]
   );
 
   // Direct letter typing & auto validation in modal
@@ -507,6 +516,11 @@ export default function TTSParticipantPlayer({ puzzleData, onBackUrl = "/member/
     const correctAnswer = activeWord.answer.toUpperCase();
     const isCorrect = enteredAnswer === correctAnswer;
     const wordKey = `${activeWord.direction}-${activeWord.number}`;
+
+    const currentHistory = attemptHistory[wordKey] || [];
+    const nextWordHistory = [...currentHistory, enteredAnswer];
+    const nextAllHistory = { ...attemptHistory, [wordKey]: nextWordHistory };
+    setAttemptHistory(nextAllHistory);
 
     if (isCorrect) {
       setAnswerState("correct");
@@ -545,7 +559,7 @@ export default function TTSParticipantPlayer({ puzzleData, onBackUrl = "/member/
           setShowWinModal(true);
           setIsTimerRunning(false);
           playSound("win", isMuted);
-          handleSubmitAnswers(nextStatuses, newInputs, mistakeCount);
+          handleSubmitAnswers(nextStatuses, newInputs, mistakeCount, wordAttempts, nextAllHistory);
         }
       }, 750);
     } else {
@@ -597,7 +611,7 @@ export default function TTSParticipantPlayer({ puzzleData, onBackUrl = "/member/
             setShowWinModal(true);
             setIsTimerRunning(false);
             playSound("win", isMuted);
-            handleSubmitAnswers(nextStatuses, newInputs, nextMistakes);
+            handleSubmitAnswers(nextStatuses, newInputs, nextMistakes, nextWordAttempts, nextAllHistory);
           }
         }, 1100);
       } else {
@@ -625,6 +639,7 @@ export default function TTSParticipantPlayer({ puzzleData, onBackUrl = "/member/
     userInputs,
     wordStatuses,
     wordAttempts,
+    attemptHistory,
     totalWords,
     wrongAnswerBehavior,
     maxRetryAttempts,
@@ -1758,6 +1773,8 @@ export default function TTSParticipantPlayer({ puzzleData, onBackUrl = "/member/
         crosswordData={crosswordData}
         userInputs={userInputs}
         wordStatuses={wordStatuses}
+        wordAttempts={wordAttempts}
+        attemptHistory={attemptHistory}
         stats={{
           elapsedTime,
           mistakeCount: submissionResult?.wrongCount !== undefined ? submissionResult.wrongCount : mistakeCount,

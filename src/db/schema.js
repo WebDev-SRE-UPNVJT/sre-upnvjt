@@ -741,6 +741,24 @@ export const ttsQuestion = pgTable('ttsQuestion', {
   createdAt: timestamp('createdAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
 });
 
+export const ttsSubmission = pgTable('ttsSubmission', {
+  id: serial('id').primaryKey(),
+  crosswordId: integer('crosswordId').references(() => ttsCrossword.id, { onDelete: 'cascade' }).notNull(),
+  memberId: integer('memberId').references(() => user.id, { onDelete: 'cascade' }).notNull(),
+  taskId: integer('taskId').references(() => task.id, { onDelete: 'set null' }),
+  taskSubmissionId: integer('taskSubmissionId').references(() => taskSubmission.id, { onDelete: 'set null' }),
+  score: integer('score').notNull(),
+  correctCount: integer('correctCount').notNull(),
+  wrongCount: integer('wrongCount').notNull(),
+  mistakeAttempts: integer('mistakeAttempts').default(0).notNull(),
+  totalQuestions: integer('totalQuestions').notNull(),
+  xpEarned: integer('xpEarned').default(0).notNull(),
+  timeTakenSeconds: integer('timeTakenSeconds').default(0),
+  answers: jsonb('answers').default([]).notNull(),
+  status: varchar('status', { length: 50 }).default('COMPLETED').notNull(),
+  submittedAt: timestamp('submittedAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
+});
+
 export const ttsCrosswordRelations = relations(ttsCrossword, ({ one, many }) => ({
   createdBy: one(user, {
     fields: [ttsCrossword.createdById],
@@ -748,12 +766,32 @@ export const ttsCrosswordRelations = relations(ttsCrossword, ({ one, many }) => 
   }),
   questions: many(ttsQuestion),
   tasks: many(task),
+  submissions: many(ttsSubmission),
 }));
 
 export const ttsQuestionRelations = relations(ttsQuestion, ({ one }) => ({
   crossword: one(ttsCrossword, {
     fields: [ttsQuestion.crosswordId],
     references: [ttsCrossword.id],
+  }),
+}));
+
+export const ttsSubmissionRelations = relations(ttsSubmission, ({ one }) => ({
+  crossword: one(ttsCrossword, {
+    fields: [ttsSubmission.crosswordId],
+    references: [ttsCrossword.id],
+  }),
+  member: one(user, {
+    fields: [ttsSubmission.memberId],
+    references: [user.id],
+  }),
+  task: one(task, {
+    fields: [ttsSubmission.taskId],
+    references: [task.id],
+  }),
+  taskSubmission: one(taskSubmission, {
+    fields: [ttsSubmission.taskSubmissionId],
+    references: [taskSubmission.id],
   }),
 }));
 
