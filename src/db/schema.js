@@ -876,6 +876,85 @@ export const loginLogRelations = relations(loginLog, ({ one }) => ({
     references: [user.id],
   }),
 }));
+// ==========================================
+// 19. Staff Task Orders (Internal Work Orders / Service Requests)
+// ==========================================
+export const staffTaskOrder = pgTable('staffTaskOrder', {
+  id: serial('id').primaryKey(),
+  ticketCode: varchar('ticketCode', { length: 64 }).unique().notNull(), // e.g. WO-2026-0001
+  title: varchar('title', { length: 255 }).notNull(),                  // Judul Proyek / Kebutuhan
+  taskType: varchar('taskType', { length: 100 }).notNull(),            // Jenis Tugas (SRE Insight, Feeds, Poster, etc.)
+  referenceUrl: text('referenceUrl'),                                  // Link Referensi
+  deadline: timestamp('deadline', { mode: 'date' }).notNull(),         // Deadline / Target
+  detailNote: text('detailNote').notNull(),                            // Note / Detail brief dari pemohon
 
+  // 1. Pemohon (Originator - misal: ACE / Divisi Akademik)
+  requesterId: integer('requesterId').references(() => user.id, { onDelete: 'cascade' }).notNull(),
+  fromDepartmentId: integer('fromDepartmentId').references(() => department.id, { onDelete: 'cascade' }).notNull(),
+  requesterPhone: varchar('requesterPhone', { length: 50 }),
+  fromDivisionId: integer('fromDivisionId').references(() => division.id, { onDelete: 'set null' }),
+  supervisorId: integer('supervisorId').references(() => user.id, { onDelete: 'set null' }),
+  supervisorIds: jsonb('supervisorIds').default([]),
 
+  // 2. Divisi Pelaksana Desain (Target - misal: MNC / Divisi Crevdes)
+  targetDepartmentId: integer('targetDepartmentId').references(() => department.id, { onDelete: 'cascade' }).notNull(),
+  targetDivisionId: integer('targetDivisionId').references(() => division.id, { onDelete: 'set null' }),
+  creativePicId: integer('creativePicId').references(() => user.id, { onDelete: 'set null' }), // PIC Pelaksana
+  creativePicPhone: varchar('creativePicPhone', { length: 50 }),
+  
+  // 3. Progres & Hasil Medcrev
+  progressPercent: integer('progressPercent').default(0).notNull(),    // 0, 25, 50, 75, 100
+  resultUrl: text('resultUrl'),                                        // Hasil Pengerjaan (Link Drive/Canva)
+  creativeNote: text('creativeNote'),                                  // Note dari Medcrev
 
+  // 4. Review & ACC Pemohon (ACE)
+  isAcc: boolean('isAcc').default(false).notNull(),                    // ACC ACE?
+  accAt: timestamp('accAt', { mode: 'date' }),
+  accById: integer('accById').references(() => user.id, { onDelete: 'set null' }),
+  revisionNote: text('revisionNote'),                                  // Catatan jika revisi
+  satisfactionRating: integer('satisfactionRating'),                   // Tingkat Kepuasan (1-5)
+  feedbackNote: text('feedbackNote'),                                  // Saran / Masukan
+
+  // 5. Estafet ke Divisi Sosial Media (MNC - Sosmed)
+  isForwardedToSosmed: boolean('isForwardedToSosmed').default(false).notNull(),
+  sosmedDivisionId: integer('sosmedDivisionId').references(() => division.id, { onDelete: 'set null' }),
+  sosmedPicId: integer('sosmedPicId').references(() => user.id, { onDelete: 'set null' }),
+  postingSchedule: timestamp('postingSchedule', { mode: 'date' }),
+  finalCaption: text('finalCaption'),
+  publishedUrl: text('publishedUrl'),                                  // Link postingan live IG/LinkedIn
+
+  // Status Siklus:
+  // 'PENDING_ASSIGN', 'IN_PROGRESS', 'WAITING_ACC', 'REVISION', 'ACC_COMPLETED', 'FORWARDED_TO_SOSMED', 'PUBLISHED', 'CANCELLED'
+  status: varchar('status', { length: 50 }).default('PENDING_ASSIGN').notNull(),
+
+  createdAt: timestamp('createdAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
+  updatedAt: timestamp('updatedAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
+});
+
+export const staffTaskOrderLog = pgTable('staffTaskOrderLog', {
+  id: serial('id').primaryKey(),
+  orderId: integer('orderId').references(() => staffTaskOrder.id, { onDelete: 'cascade' }).notNull(),
+  userId: integer('userId').references(() => user.id, { onDelete: 'set null' }),
+  action: varchar('action', { length: 50 }).notNull(),
+  note: text('note'),
+  createdAt: timestamp('createdAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
+});
+
+export const staffTaskOrderRelations = relations(staffTaskOrder, ({ one, many }) => ({
+  requester: one(user, { fields: [staffTaskOrder.requesterId], references: [user.id], relationName: 'OrderRequester' }),
+  fromDepartment: one(department, { fields: [staffTaskOrder.fromDepartmentId], references: [department.id], relationName: 'OrderFromDept' }),
+  fromDivision: one(division, { fields: [staffTaskOrder.fromDivisionId], references: [division.id], relationName: 'OrderFromDiv' }),
+  targetDepartment: one(department, { fields: [staffTaskOrder.targetDepartmentId], references: [department.id], relationName: 'OrderTargetDept' }),
+  targetDivision: one(division, { fields: [staffTaskOrder.targetDivisionId], references: [division.id], relationName: 'OrderTargetDiv' }),
+  creativePic: one(user, { fields: [staffTaskOrder.creativePicId], references: [user.id], relationName: 'OrderCreativePic' }),
+  accBy: one(user, { fields: [staffTaskOrder.accById], references: [user.id], relationName: 'OrderAccBy' }),
+  supervisor: one(user, { fields: [staffTaskOrder.supervisorId], references: [user.id], relationName: 'OrderSupervisor' }),
+  sosmedPic: one(user, { fields: [staffTaskOrder.sosmedPicId], references: [user.id], relationName: 'OrderSosmedPic' }),
+  sosmedDivision: one(division, { fields: [staffTaskOrder.sosmedDivisionId], references: [division.id], relationName: 'OrderSosmedDiv' }),
+  logs: many(staffTaskOrderLog),
+}));
+
+export const staffTaskOrderLogRelations = relations(staffTaskOrderLog, ({ one }) => ({
+  order: one(staffTaskOrder, { fields: [staffTaskOrderLog.orderId], references: [staffTaskOrder.id] }),
+  user: one(user, { fields: [staffTaskOrderLog.userId], references: [user.id] }),
+}));

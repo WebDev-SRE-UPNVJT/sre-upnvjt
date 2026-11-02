@@ -93,8 +93,10 @@ export const authOptions = {
           email: foundUser.email,
           roleName: foundUser.role?.name,
           permissions: foundUser.role?.permissions,
+          departmentId: foundUser.departmentId,
           departmentCode: foundUser.department?.code,
           departmentName: foundUser.department?.name,
+          divisionId: foundUser.divisionId,
           divisionName: foundUser.division?.name,
           positionName: foundUser.positionName,
           rememberMe: credentials?.rememberMe === "true" || credentials?.rememberMe === true,
@@ -129,8 +131,10 @@ export const authOptions = {
         token.email = authUser.email;
         token.roleName = authUser.roleName;
         token.permissions = authUser.permissions;
+        token.departmentId = authUser.departmentId;
         token.departmentCode = authUser.departmentCode;
         token.departmentName = authUser.departmentName;
+        token.divisionId = authUser.divisionId;
         token.divisionName = authUser.divisionName;
         token.positionName = authUser.positionName;
       }
@@ -146,8 +150,10 @@ export const authOptions = {
         session.user.email = token.email; // explicitly preserve email
         session.user.roleName = token.roleName;
         session.user.permissions = token.permissions;
+        session.user.departmentId = token.departmentId;
         session.user.departmentCode = token.departmentCode;
         session.user.departmentName = token.departmentName;
+        session.user.divisionId = token.divisionId;
         session.user.divisionName = token.divisionName;
         session.user.positionName = token.positionName;
       }

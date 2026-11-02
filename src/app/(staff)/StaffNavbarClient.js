@@ -53,6 +53,7 @@ export default function StaffNavbarClient({ user }) {
 
   const navLinks = [
     { name: t("staff_nav.home") || "Beranda", href: "/officer", icon: LayoutDashboard },
+    { name: t("staff_nav.orders") || "Task Orders", href: "/officer/orders", icon: ClipboardCheck },
     { name: t("staff_nav.links") || "SRE Links", href: "/officer/links", icon: LinkIcon },
     { name: t("staff_nav.literature") || "Literatur", href: "/officer/literatur", icon: BookOpen },
     { name: t("staff_nav.documents") || "Dokumen", href: "/officer/dokumen", icon: FileText },

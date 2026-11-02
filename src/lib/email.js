@@ -15,7 +15,7 @@ import nodemailer from "nodemailer";
  * @param {string} html - HTML body
  * @param {string} [text] - Optional plain-text fallback body
  */
-export async function sendEmail({ to, subject, html, text }) {
+export async function sendEmail({ to, cc, subject, html, text }) {
   // --- Resend (primary, deliverability tinggi) ---
   if (process.env.RESEND_API_KEY) {
     try {
@@ -26,6 +26,7 @@ export async function sendEmail({ to, subject, html, text }) {
       const { data, error } = await resend.emails.send({
       from,
       to,
+      ...(cc ? { cc } : {}),
       subject,
       html,
       text,
@@ -54,6 +55,7 @@ export async function sendEmail({ to, subject, html, text }) {
   const info = await transporter.sendMail({
     from,
     to,
+    ...(cc ? { cc } : {}),
     subject,
     html,
     text,
