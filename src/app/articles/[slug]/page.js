@@ -10,8 +10,10 @@ export const dynamic = "force-dynamic";
 
 const SITE_URL = process.env.NEXTAUTH_URL || "https://sreupnjatim.com";
 
-export async function generateMetadata({ params }) {
+export async function generateMetadata({ params, searchParams }) {
   const { slug } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const requestedLang = resolvedSearchParams?.lang; // 'id' | 'en' | undefined
   
   const articleQuery = await db.select({
     id: content.id,
@@ -39,37 +41,66 @@ export async function generateMetadata({ params }) {
     };
   }
 
-  const plainText = (data.body || "").replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
+  const hasBilingual = Boolean(data.titleId && data.bodyId);
+  const isIndonesian = requestedLang === "id" && data.titleId;
+
+  // Active language text based on query / default
+  const activeTitle = isIndonesian ? (data.titleId || data.title) : (data.title || data.titleId);
+  const activeBody = isIndonesian ? (data.bodyId || data.body) : (data.body || data.bodyId);
+
+  const plainText = (activeBody || "").replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
   const description = plainText.substring(0, 165) + (plainText.length > 165 ? "..." : "");
   const resolvedCoverUrl = data.imageUrl ? resolveImageUrl(data.imageUrl) : "";
   const absoluteCoverUrl = resolvedCoverUrl 
     ? (resolvedCoverUrl.startsWith("http") ? resolvedCoverUrl : `${SITE_URL}${resolvedCoverUrl}`) 
     : `${SITE_URL}/favicon-512.png`;
 
+  // Dynamic meta title:
+  // If user requests a specific language, use that language's title.
+  // If viewing default canonical URL and article has both languages, include both for maximum discoverability in search engines.
+  let pageTitle = `${activeTitle} | SRE UPN Veteran Jawa Timur`;
+  if (!requestedLang && hasBilingual && data.title !== data.titleId) {
+    pageTitle = `${data.title} (${data.titleId}) | SRE UPN Veteran Jawa Timur`;
+  }
+
+  const keywords = [
+    data.title,
+    ...(data.titleId ? [data.titleId] : []),
+    data.categoryName || "Energi Terbarukan",
+    "SRE UPN Veteran Jawa Timur",
+    "SRE UPNVJT",
+    "Society of Renewable Energy",
+    "Clean Energy Transition",
+    "Transisi Energi Bersih",
+    "Energi Terbarukan Indonesia",
+    "EBT Indonesia",
+    "Renewable Energy Indonesia"
+  ];
+
   return {
-    title: `${data.title} | SRE UPN Veteran Jawa Timur`,
+    title: pageTitle,
     description: description || "Artikel wawasan transisi energi bersih dan terbarukan dari Society of Renewable Energy UPN Veteran Jawa Timur.",
-    keywords: [
-      data.title,
-      data.categoryName || "Energi Terbarukan",
-      "SRE UPN Veteran Jawa Timur",
-      "SRE UPNVJT",
-      "Society of Renewable Energy",
-      "Clean Energy Transition",
-      "EBT Indonesia"
-    ],
+    keywords,
     authors: [{ name: data.authorName || "Editorial Team SRE UPNVJT" }],
     creator: data.authorName || "SRE UPN Veteran Jawa Timur",
     publisher: "SRE UPN Veteran Jawa Timur",
     alternates: {
       canonical: `/articles/${slug}`,
+      ...(hasBilingual ? {
+        languages: {
+          'en': `/articles/${slug}?lang=en`,
+          'id': `/articles/${slug}?lang=id`,
+          'x-default': `/articles/${slug}`,
+        }
+      } : {}),
     },
     openGraph: {
-      title: data.title,
+      title: activeTitle,
       description: description,
-      url: `${SITE_URL}/articles/${slug}`,
+      url: `${SITE_URL}/articles/${slug}${requestedLang ? `?lang=${requestedLang}` : ''}`,
       siteName: "SRE UPN Veteran Jawa Timur",
-      locale: "id_ID",
+      locale: isIndonesian ? "id_ID" : "en_US",
+      alternateLocale: hasBilingual ? (isIndonesian ? ["en_US"] : ["id_ID"]) : undefined,
       type: "article",
       publishedTime: data.createdAt ? new Date(data.createdAt).toISOString() : undefined,
       authors: [data.authorName || "SRE UPN Veteran Jawa Timur"],
@@ -78,13 +109,13 @@ export async function generateMetadata({ params }) {
           url: absoluteCoverUrl,
           width: 1200,
           height: 630,
-          alt: data.title,
+          alt: activeTitle,
         },
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title: data.title,
+      title: activeTitle,
       description: description,
       images: [absoluteCoverUrl],
       creator: "@sreupnvjt",
@@ -103,8 +134,10 @@ export async function generateMetadata({ params }) {
   };
 }
 
-export default async function ContentDetailPage({ params }) {
+export default async function ContentDetailPage({ params, searchParams }) {
   const { slug } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const requestedLang = resolvedSearchParams?.lang;
 
   // 1. Fetch current article
   const articleQuery = await db.select({
@@ -168,7 +201,12 @@ export default async function ContentDetailPage({ params }) {
   .limit(3);
 
   // 3. Automated JSON-LD Schema (Google Article & NewsArticle Structured Data)
-  const plainText = (articleData.body || "").replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
+  const isIndonesian = requestedLang === "id" && articleData.titleId;
+  const activeTitle = isIndonesian ? (articleData.titleId || articleData.title) : (articleData.title || articleData.titleId);
+  const secondaryTitle = isIndonesian ? articleData.title : articleData.titleId;
+  const activeBody = isIndonesian ? (articleData.bodyId || articleData.body) : (articleData.body || articleData.bodyId);
+
+  const plainText = (activeBody || "").replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
   const description = plainText.substring(0, 165) + (plainText.length > 165 ? "..." : "");
   const resolvedCoverUrl = articleData.imageUrl ? resolveImageUrl(articleData.imageUrl) : "";
   const absoluteCoverUrl = resolvedCoverUrl 
@@ -178,8 +216,12 @@ export default async function ContentDetailPage({ params }) {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "NewsArticle",
-    "headline": articleData.title,
+    "headline": activeTitle,
+    ...(secondaryTitle && secondaryTitle !== activeTitle ? {
+      "alternativeHeadline": secondaryTitle
+    } : {}),
     "description": description,
+    "inLanguage": articleData.titleId && articleData.bodyId ? ["en-US", "id-ID"] : (isIndonesian ? "id-ID" : "en-US"),
     "image": [absoluteCoverUrl],
     "datePublished": articleData.createdAt ? new Date(articleData.createdAt).toISOString() : new Date().toISOString(),
     "dateModified": articleData.createdAt ? new Date(articleData.createdAt).toISOString() : new Date().toISOString(),
@@ -198,7 +240,7 @@ export default async function ContentDetailPage({ params }) {
     },
     "mainEntityOfPage": {
       "@type": "WebPage",
-      "@id": `${SITE_URL}/articles/${articleData.slug}`
+      "@id": `${SITE_URL}/articles/${articleData.slug}${requestedLang ? `?lang=${requestedLang}` : ''}`
     }
   };
 
@@ -209,7 +251,11 @@ export default async function ContentDetailPage({ params }) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <ArticleDetailClient articleData={articleData} relatedArticles={relatedQuery} />
+      <ArticleDetailClient 
+        articleData={articleData} 
+        relatedArticles={relatedQuery} 
+        initialLang={requestedLang} 
+      />
     </>
   );
 }

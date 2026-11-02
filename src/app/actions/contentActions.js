@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { content, contentCategory, user } from "@/db/schema";
 import { eq, desc, asc } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { normalizeHtmlImages, resolveImageUrl } from "@/lib/imageUrl";
 
 // ==========================================
 // 1. Content Categories Actions
@@ -108,10 +109,10 @@ export async function createContent(data) {
       title,
       titleId: titleId?.trim() || null,
       slug,
-      body,
-      bodyId: bodyId || null,
+      body: normalizeHtmlImages(body),
+      bodyId: bodyId ? normalizeHtmlImages(bodyId) : null,
       categoryId: categoryId ? parseInt(categoryId, 10) : null,
-      imageUrl: imageUrl || null,
+      imageUrl: imageUrl ? resolveImageUrl(imageUrl) : null,
       isPublished: isPublished !== undefined ? isPublished : false,
       updatedById,
       createdAt: new Date(),
@@ -154,10 +155,10 @@ export async function updateContent(id, data) {
       title,
       titleId: titleId !== undefined ? (titleId?.trim() || null) : undefined,
       slug,
-      body,
-      bodyId: bodyId !== undefined ? (bodyId || null) : undefined,
+      body: body !== undefined ? normalizeHtmlImages(body) : undefined,
+      bodyId: bodyId !== undefined ? (bodyId ? normalizeHtmlImages(bodyId) : null) : undefined,
       categoryId: categoryId !== undefined ? (categoryId ? parseInt(categoryId, 10) : null) : undefined,
-      imageUrl,
+      imageUrl: imageUrl !== undefined ? (imageUrl ? resolveImageUrl(imageUrl) : null) : undefined,
       isPublished,
       updatedById,
     }).where(eq(content.id, id));

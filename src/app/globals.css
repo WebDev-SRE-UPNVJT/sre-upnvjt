@@ -619,9 +619,34 @@ html {
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
+.article-html-content figure {
+  max-width: 100% !important;
+  margin: 2em auto !important;
+  display: block;
+  text-align: center;
+}
+
+.article-html-content figure img {
+  margin: 0 auto !important;
+}
+
+.article-html-content figcaption {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #64748b;
+  margin-top: 0.75em;
+  text-align: center;
+  font-style: italic;
+}
+
+.dark .article-html-content figcaption {
+  color: #94a3b8;
+}
+
 .article-html-content img {
-  max-width: 100%;
-  height: auto;
+  max-width: 100% !important;
+  height: auto !important;
+  object-fit: contain;
   border-radius: 16px;
   margin: 2em auto !important;
   display: block;
@@ -787,5 +812,12 @@ html {
   .article-html-content td {
     padding: 8px 12px;
     font-size: 0.85rem;
+  }
+  .article-html-content img {
+    margin: 1.25em auto !important;
+    border-radius: 12px;
+  }
+  .article-html-content figure {
+    margin: 1.25em auto !important;
   }
 }

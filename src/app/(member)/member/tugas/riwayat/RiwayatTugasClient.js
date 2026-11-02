@@ -10,6 +10,7 @@ import Link from "next/link";
 import { EmptyState } from "../../components/ui/CommonUI";
 import { useLanguage } from "@/i18n/LanguageProvider";
 import { formatJakartaDisplay } from "@/lib/dateUtils";
+import { normalizeHtmlImages } from "@/lib/imageUrl";
 
 // ─── Status config ──────────────────────────────────────────────────────────
 const STATUS_CFG = {
@@ -155,7 +156,7 @@ function SubmissionItem({ sub, index }) {
                   {(sub.task?.instructions || sub.task?.introduction) && (
                     <div
                       className="text-xs text-slate-600 dark:text-white/60 leading-relaxed prose prose-sm dark:prose-invert max-w-none break-words [&_p]:mb-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
-                      dangerouslySetInnerHTML={{ __html: sub.task.instructions || sub.task.introduction }}
+                      dangerouslySetInnerHTML={{ __html: normalizeHtmlImages(sub.task.instructions || sub.task.introduction) }}
                     />
                   )}
 

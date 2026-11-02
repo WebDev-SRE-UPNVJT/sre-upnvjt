@@ -14,6 +14,7 @@ import { useLanguage } from "@/i18n/LanguageProvider";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { formatJakartaDisplay } from "@/lib/dateUtils";
+import { normalizeHtmlImages } from "@/lib/imageUrl";
 import {
   parseBool,
   getQuestType,
@@ -315,7 +316,7 @@ export default function QuestDetailModal({ task, submission, onClose, onSubmitSu
                 </span>
                 <div
                   className="text-xs sm:text-sm text-slate-700 dark:text-white/80 leading-relaxed font-normal prose prose-sm dark:prose-invert max-w-none break-words select-text cursor-text selection:bg-emerald-500/25 selection:text-emerald-950 dark:selection:text-emerald-100 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_img]:rounded-xl [&_a]:text-emerald-500 [&_a]:underline"
-                  dangerouslySetInnerHTML={{ __html: task.introduction }}
+                  dangerouslySetInnerHTML={{ __html: normalizeHtmlImages(task.introduction) }}
                 />
               </div>
             )}
@@ -331,7 +332,7 @@ export default function QuestDetailModal({ task, submission, onClose, onSubmitSu
                 </span>
                 <div
                   className="text-xs sm:text-sm text-slate-700 dark:text-white/80 leading-relaxed font-normal prose prose-sm dark:prose-invert max-w-none break-words select-text cursor-text selection:bg-emerald-500/25 selection:text-emerald-950 dark:selection:text-emerald-100 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_img]:rounded-xl [&_a]:text-emerald-500 [&_a]:underline"
-                  dangerouslySetInnerHTML={{ __html: task.instructions }}
+                  dangerouslySetInnerHTML={{ __html: normalizeHtmlImages(task.instructions) }}
                 />
               </div>
             )}
@@ -345,7 +346,7 @@ export default function QuestDetailModal({ task, submission, onClose, onSubmitSu
                 </span>
                 <div
                   className="text-xs sm:text-sm text-slate-700 dark:text-white/80 leading-relaxed font-normal prose prose-sm dark:prose-invert max-w-none break-words select-text cursor-text selection:bg-amber-500/25 selection:text-amber-950 dark:selection:text-amber-100 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_img]:rounded-xl [&_a]:text-amber-500 [&_a]:underline"
-                  dangerouslySetInnerHTML={{ __html: task.submissionGuidelines }}
+                  dangerouslySetInnerHTML={{ __html: normalizeHtmlImages(task.submissionGuidelines) }}
                 />
               </div>
             )}

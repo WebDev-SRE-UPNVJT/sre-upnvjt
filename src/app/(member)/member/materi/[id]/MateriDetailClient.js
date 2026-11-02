@@ -10,7 +10,7 @@ import {
   Crown, Swords, Zap, Lock, ExternalLink, Target,
 } from "lucide-react";
 import { useLanguage } from "@/i18n/LanguageProvider";
-import { resolveImageUrl } from "@/lib/imageUrl";
+import { resolveImageUrl, normalizeHtmlImages } from "@/lib/imageUrl";
 import { savePptModuleProgress } from "@/app/actions/pptActions";
 
 // Helper component to render HTML notes nicely
@@ -36,7 +36,7 @@ const HtmlNotes = ({ html, fontSizeClass }) => {
       `}</style>
       <div 
         className={`notes-html text-slate-600 dark:text-slate-400 leading-relaxed text-justify ${fontSizeClass}`}
-        dangerouslySetInnerHTML={{ __html: html }}
+        dangerouslySetInnerHTML={{ __html: normalizeHtmlImages(html) }}
       />
     </>
   );

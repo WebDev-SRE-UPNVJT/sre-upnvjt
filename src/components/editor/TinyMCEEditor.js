@@ -4,6 +4,7 @@ import React, { useRef, useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { Loader2 } from "lucide-react";
 import { useTheme } from "next-themes";
+import { resolveImageUrl, normalizeHtmlImages } from "@/lib/imageUrl";
 
 // Dynamic import of TinyMCE Editor to avoid SSR hydration issues in Next.js
 const Editor = dynamic(
@@ -54,7 +55,7 @@ export default function TinyMCEEditor({
 
         const data = await res.json();
         if (data.success && data.url) {
-          resolve(data.url);
+          resolve(resolveImageUrl(data.url));
         } else {
           reject(data.error || "Failed to upload image.");
         }
@@ -69,10 +70,10 @@ export default function TinyMCEEditor({
       <Editor
         tinymceScriptSrc="https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.3/tinymce.min.js"
         onInit={(evt, editor) => (editorRef.current = editor)}
-        value={value || ""}
+        value={normalizeHtmlImages(value) || ""}
         onEditorChange={(newContent) => {
           if (onChange) {
-            onChange(newContent);
+            onChange(normalizeHtmlImages(newContent));
           }
         }}
         init={{
@@ -99,7 +100,10 @@ export default function TinyMCEEditor({
               padding: 16px 24px;
             }
             p, div { margin-top: 0; margin-bottom: 1.5em; line-height: 1.85; }
-            img { max-width: 100%; height: auto; border-radius: 12px; }
+            img { max-width: 100% !important; height: auto !important; object-fit: contain; border-radius: 12px; }
+            figure { max-width: 100% !important; margin: 1.5em auto; text-align: center; }
+            figure img { margin: 0 auto !important; }
+            figcaption { font-size: 0.85em; opacity: 0.75; font-style: italic; margin-top: 6px; }
             table { border-collapse: collapse; width: 100%; margin: 20px 0; }
             th, td { border: 1px solid ${isDarkMode ? "#273831" : "#e5e7eb"}; padding: 10px 14px; }
             th { background-color: ${isDarkMode ? "#0e241c" : "#f9fafb"}; }
@@ -119,6 +123,9 @@ export default function TinyMCEEditor({
           images_upload_handler: handleImageUpload,
           automatic_uploads: true,
           file_picker_types: "image",
+          relative_urls: false,
+          remove_script_host: true,
+          convert_urls: false,
           link_assume_external_targets: true,
           paste_data_images: true,
           browser_spellcheck: true,

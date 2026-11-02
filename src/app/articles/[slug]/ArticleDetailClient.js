@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useLanguage } from "@/i18n/LanguageProvider";
-import { resolveImageUrl } from "@/lib/imageUrl";
+import { resolveImageUrl, normalizeHtmlImages } from "@/lib/imageUrl";
 import { getCategoryBadgeStyle } from "@/app/(dashboard)/content/ContentClient";
 
 const TwitterIcon = ({ className = "w-4 h-4" }) => (
@@ -26,18 +26,22 @@ const LinkedinIcon = ({ className = "w-4 h-4" }) => (
   </svg>
 );
 
-export default function ArticleDetailClient({ articleData, relatedArticles = [] }) {
+export default function ArticleDetailClient({ articleData, relatedArticles = [], initialLang }) {
   const { resolvedTheme } = useTheme();
-  const { language, t } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
   const [mounted, setMounted] = useState(false);
-  const currentLang = language || "en";
   const [copied, setCopied] = useState(false);
   const [fontSizeMultiplier, setFontSizeMultiplier] = useState(1); // 0.92 (small), 1 (normal), 1.12 (large)
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   useEffect(() => {
     setMounted(true);
-  }, []);
+    if (initialLang && (initialLang === "id" || initialLang === "en") && initialLang !== language) {
+      setLanguage(initialLang);
+    }
+  }, [initialLang]);
+
+  const currentLang = mounted ? (language || initialLang || "en") : (initialLang || language || "en");
 
   const isDark = mounted ? resolvedTheme === "dark" : true;
 
@@ -67,11 +71,13 @@ export default function ArticleDetailClient({ articleData, relatedArticles = [] 
   };
 
   // 3. Active Title & Body based on language selection
+  const hasBilingual = Boolean(articleData.titleId && articleData.bodyId);
   const displayTitle = currentLang === "id" && articleData.titleId ? articleData.titleId : articleData.title;
   const rawBody = currentLang === "id" && articleData.bodyId ? articleData.bodyId : articleData.body;
   const isFallbackToEnglish = currentLang === "id" && !articleData.bodyId;
 
   // Sanitize inline styles from editor (strip hardcoded color & background to ensure full theme contrast)
+  // and normalize all <img> src paths to resolve properly without broken relative paths
   const displayBody = useMemo(() => {
     if (!rawBody) return "";
     let clean = rawBody;
@@ -89,6 +95,8 @@ export default function ArticleDetailClient({ articleData, relatedArticles = [] 
         });
       return keptStyles.length > 0 ? `style="${keptStyles.join("; ")}"` : "";
     });
+    // Fix image src attributes (e.g. src="api/cdn/..." -> src="/api/cdn/...")
+    clean = normalizeHtmlImages(clean);
     return clean;
   }, [rawBody]);
 
@@ -147,7 +155,7 @@ export default function ArticleDetailClient({ articleData, relatedArticles = [] 
 
       <main className="relative z-10 pt-20 sm:pt-32 pb-16 sm:pb-24 px-4 sm:px-8 max-w-4xl lg:max-w-5xl xl:max-w-5xl mx-auto">
         
-        {/* ── Sleek Top Navigation Bar (Back Link) ── */}
+        {/* ── Sleek Top Navigation Bar (Back Link & Language Switcher) ── */}
         <div className="flex items-center justify-between gap-3 mb-6 sm:mb-8">
           <Link 
             href="/articles" 
@@ -156,6 +164,50 @@ export default function ArticleDetailClient({ articleData, relatedArticles = [] 
             <ChevronLeft className="w-4 h-4" />
             <span>{currentLang === "id" ? "Semua Artikel" : "All Articles"}</span>
           </Link>
+
+          {/* Bilingual Language Switcher */}
+          {hasBilingual && (
+            <div className="flex items-center gap-1 p-1 bg-white/10 dark:bg-black/40 backdrop-blur-md rounded-xl border border-white/15 shadow-sm">
+              <button
+                type="button"
+                onClick={() => {
+                  setLanguage("en");
+                  try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set("lang", "en");
+                    window.history.replaceState({}, "", url.toString());
+                  } catch (e) {}
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                  currentLang === "en" 
+                    ? "bg-yellow-300 text-slate-950 shadow-xs" 
+                    : "text-white/80 hover:text-white hover:bg-white/10"
+                }`}
+                title="Read in English"
+              >
+                🇬🇧 EN
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLanguage("id");
+                  try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set("lang", "id");
+                    window.history.replaceState({}, "", url.toString());
+                  } catch (e) {}
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                  currentLang === "id" 
+                    ? "bg-yellow-300 text-slate-950 shadow-xs" 
+                    : "text-white/80 hover:text-white hover:bg-white/10"
+                }`}
+                title="Baca dalam Bahasa Indonesia"
+              >
+                🇮🇩 ID
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Fallback Notice if ID not translated */}
