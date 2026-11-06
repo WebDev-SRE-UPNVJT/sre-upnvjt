@@ -7,8 +7,8 @@ import EventsClient from "./EventsClient";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Events & Kegiatan | SRE UPNVJT",
-  description: "Daftar kegiatan, seminar, lomba, dan workshop yang diselenggarakan oleh SRE UPNVJT.",
+  title: "Events & RSVP | SRE UPN Veteran Jawa Timur",
+  description: "Official events, seminars, workshops, and RSVP registrations by Society of Renewable Energy UPN Veteran Jawa Timur.",
 };
 
 export default async function PublicEventsPage() {

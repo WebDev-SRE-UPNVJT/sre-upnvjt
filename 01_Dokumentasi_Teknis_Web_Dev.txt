@@ -1,0 +1,562 @@
+================================================================================
+          DOKUMENTASI TEKNIS & ANALISIS FITUR SISTEM WEB SRE UPNVJT
+                     (Society of Renewable Energy)
+================================================================================
+Versi Dokumen   : 1.0.0
+Tanggal Rilis   : 2026-11-03
+Platform        : SRE UPN "Veteran" Jawa Timur Web Portal
+Teknologi Utama : Next.js 16 (App Router), React 19, PostgreSQL (Supabase),
+                  Drizzle ORM, NextAuth.js v4, Tailwind CSS v4, Framer Motion v12
+================================================================================
+
+DAFTAR ISI:
+--------------------------------------------------------------------------------
+1. ARSITEKTUR SISTEM & SPESIFIKASI TEKNOLOGI
+2. STRUKTUR DATABASE LENGKAP & RELATIONAL SCHEMA (DRIZZLE ORM)
+3. SISTEM AUTENTIKASI, KEAMANAN & FORENSIK AUDIT LOGIN
+4. ROLE-BASED ACCESS CONTROL (RBAC) & PERMISSION ENGINE
+5. SISTEM WORK ORDER / DELEGASI TUGAS ANTAR DEPARTEMEN (TASK ORDERS)
+6. MODUL INTERAKTIF & GAMIFIKASI (TTS CROSSWORD & QUIZ ENGINE)
+7. MODUL PEMBELAJARAN INTERAKTIF (PPT VIEWER & MONITORING PROGRES)
+8. SISTEM TUGAS, SUBMISSION, & SISTEM LEVELING / XP
+9. DYNAMIC FORM BUILDER & INTEGRASI GOOGLE SHEETS / DRIVE
+10. SISTEM PRESENSI & QR CODE ATTENDANCE
+11. CMS PUBLIK, ARTIKEL BILINGUAL & SHORTLINK SERVICE
+12. SISTEM NOTIFIKASI MULTI-CHANNEL (RESEND & SMTP FALLBACK)
+13. STRUKTUR DIREKTORI CODEBASE & ALUR DATA
+14. PANDUAN DEPLOYMENT, ENVIRONMENT VARIABLES & TROUBLESHOOTING
+================================================================================
+
+
+================================================================================
+1. ARSITEKTUR SISTEM & SPESIFIKASI TEKNOLOGI
+================================================================================
+Sistem Web SRE UPNVJT dirancang dengan arsitektur modern berbasis Fullstack 
+Serverless / Monorepo Next.js App Router yang menggabungkan SSR (Server-Side 
+Rendering), SSG (Static Site Generation), Server Actions, serta Client-Side 
+Interactivity.
+
+A. TEKNOLOGI UTAMA (TECH STACK):
+   - Frontend Framework : Next.js 16.0+ (App Router Architecture)
+   - UI Library         : React 19.0+
+   - Styling Engine     : Tailwind CSS v4.0 (Modern CSS-based configuration)
+   - Animasi & Interaksi: Framer Motion v12 (Transisi layout, modal & drawer)
+   - Basis Data         : PostgreSQL 15+ hosted on Supabase (Session Pooler :5432)
+   - ORM                : Drizzle ORM v0.45+ (Type-safe schema, migrations & relations)
+   - Autentikasi        : NextAuth.js v4 (JWT Session Strategy + Credentials)
+   - Penyimpanan Berkas : 
+       * Google Drive API v3 (Service Account / OAuth2) untuk submission tugas & modul PPT
+       * Cloudflare R2 / AWS S3 Compatible untuk aset publik, foto profil & gambar
+   - Email Dispatcher   : Dual-Provider: Resend API (Primary) + Nodemailer SMTP (Fallback)
+   - Internasionalisasi : Custom React Context i18n (Bilingual: ID & EN)
+   - Iconography        : Lucide React (Standar organisasi: Tidak menggunakan emoji)
+
+B. POLA DESAIN ARSITEKTUR:
+   - Server Actions Pattern: Mutasi data sensitif (seperti pengerjaan tiket, 
+     penilaian kuis, submission tugas) diproses langsung melalui Server Actions 
+     tanpa mengekspos endpoint API publik yang rentan manipulasi.
+   - Dual Connection Strategy: Akses database menggunakan Supabase Transaction /
+     Session Pooler pada port 5432 untuk menjamin stabilitas koneksi pada 
+     lingkungan serverless Vercel / Node.
+   - Strict State Isolation: Modal dan Drawer menggunakan createPortal ke document.body 
+     dan mengunci scroll induk (overflow: hidden) guna menjaga stabilitas rendering 
+     pada perangkat mobile maupun desktop.
+
+
+================================================================================
+2. STRUKTUR DATABASE LENGKAP & RELATIONAL SCHEMA (DRIZZLE ORM)
+================================================================================
+Database dikelola secara deklaratif melalui 'src/db/schema.js'. Berikut adalah 
+spesifikasi tabel-tabel utama:
+
+1. TABEL 'department' (Departemen Organisasi)
+   - id          : SERIAL PRIMARY KEY
+   - name        : VARCHAR(255) UNIQUE NOT NULL (Contoh: Media & Komunikasi)
+   - code        : VARCHAR(255) UNIQUE NOT NULL (Contoh: MNC, HRD, RnD)
+   - description : TEXT
+
+2. TABEL 'division' (Divisi di Bawah Departemen)
+   - id          : SERIAL PRIMARY KEY
+   - name        : VARCHAR(255) NOT NULL (Contoh: Creative Design, Social Media)
+   - departmentId: INTEGER NOT NULL -> REFERENCES department(id) ON DELETE CASCADE
+
+3. TABEL 'role' (Peran Pengguna & RBAC)
+   - id          : SERIAL PRIMARY KEY
+   - name        : VARCHAR(255) UNIQUE NOT NULL (SUPER_ADMIN, ADMIN, STAFF, MENTOR, MEMBER)
+   - permissions : JSONB NOT NULL (Struktur: { [module]: ["create","read","update","delete"] })
+   - createdAt   : TIMESTAMP NOT NULL
+
+4. TABEL 'user' (Entitas Akun Pengguna)
+   - id                : SERIAL PRIMARY KEY
+   - name              : VARCHAR(255) NOT NULL
+   - email             : VARCHAR(255) UNIQUE NOT NULL
+   - password          : VARCHAR(255) NOT NULL (Bcrypt hash)
+   - npm               : VARCHAR(255) UNIQUE (Nomor Pokok Mahasiswa)
+   - positionName      : VARCHAR(255) (Contoh: Kepala Departemen, Staff Ahli)
+   - isActive          : BOOLEAN DEFAULT TRUE NOT NULL
+   - mustChangePassword: BOOLEAN DEFAULT FALSE NOT NULL
+   - roleId            : INTEGER NOT NULL -> REFERENCES role(id)
+   - departmentId      : INTEGER -> REFERENCES department(id) ON DELETE SET NULL
+   - divisionId        : INTEGER -> REFERENCES division(id) ON DELETE SET NULL
+   - profilePictureUrl : VARCHAR(500)
+   - lastLoginAt       : TIMESTAMP
+   - createdAt, updatedAt: TIMESTAMP NOT NULL
+
+5. TABEL 'memberProfile' (Profil Gamifikasi Member)
+   - userId : INTEGER PRIMARY KEY -> REFERENCES user(id) ON DELETE CASCADE
+   - xp     : INTEGER DEFAULT 0 NOT NULL (Total akumulasi Experience Points)
+   - level  : INTEGER DEFAULT 1 NOT NULL (Level 1-5 berdasarkan kalkulasi XP)
+
+6. TABEL 'staffTaskOrder' (Work Order / Delegasi Tiket Antar Departemen)
+   - id                  : SERIAL PRIMARY KEY
+   - ticketCode          : VARCHAR(64) UNIQUE NOT NULL (Format: WO-YYYY-XXXX)
+   - title               : VARCHAR(255) NOT NULL
+   - taskType            : VARCHAR(100) NOT NULL (Poster, Feeds, SRE Insight, dll.)
+   - referenceUrl        : TEXT
+   - deadline            : TIMESTAMP NOT NULL
+   - detailNote          : TEXT NOT NULL
+   - requesterId         : INTEGER NOT NULL -> REFERENCES user(id)
+   - fromDepartmentId    : INTEGER NOT NULL -> REFERENCES department(id)
+   - fromDivisionId      : INTEGER -> REFERENCES division(id)
+   - requesterPhone      : VARCHAR(50) (No. WhatsApp pemohon untuk koordinasi cepat)
+   - supervisorId        : INTEGER -> REFERENCES user(id) (Legacy single supervisor)
+   - supervisorIds       : JSONB DEFAULT [] (Array ID atasan tembusan multi-person)
+   - targetDepartmentId  : INTEGER NOT NULL -> REFERENCES department(id)
+   - targetDivisionId    : INTEGER -> REFERENCES division(id)
+   - creativePicId       : INTEGER -> REFERENCES user(id) (PIC pengerjaan)
+   - creativePicPhone    : VARCHAR(50) (Kontak WhatsApp PIC pelaksana)
+   - progressPercent     : INTEGER DEFAULT 0 NOT NULL (0, 25, 50, 75, 100)
+   - resultUrl           : TEXT (Link Canva / Google Drive hasil kerja)
+   - creativeNote        : TEXT
+   - isAcc               : BOOLEAN DEFAULT FALSE NOT NULL
+   - accAt               : TIMESTAMP
+   - accById             : INTEGER -> REFERENCES user(id)
+   - revisionNote        : TEXT (Catatan detail jika ditolak / minta revisi)
+   - satisfactionRating  : INTEGER (Rating kepuasan skala 1-5)
+   - feedbackNote        : TEXT (Masukan / ulasan akhir)
+   - isForwardedToSosmed : BOOLEAN DEFAULT FALSE NOT NULL
+   - sosmedDivisionId    : INTEGER -> REFERENCES division(id)
+   - sosmedPicId         : INTEGER -> REFERENCES user(id)
+   - postingSchedule     : TIMESTAMP
+   - finalCaption        : TEXT
+   - publishedUrl        : TEXT (Link postingan Instagram / LinkedIn)
+   - status              : VARCHAR(50) DEFAULT 'PENDING_ASSIGN' NOT NULL
+   - createdAt, updatedAt: TIMESTAMP NOT NULL
+
+7. TABEL 'staffTaskOrderLog' (Audit Trail Tiket)
+   - id        : SERIAL PRIMARY KEY
+   - orderId   : INTEGER NOT NULL -> REFERENCES staffTaskOrder(id) ON DELETE CASCADE
+   - userId    : INTEGER -> REFERENCES user(id)
+   - action    : VARCHAR(50) NOT NULL (CREATE, ASSIGN_PIC, PROGRESS_UPDATE, ACC, REVISION, dll.)
+   - note      : TEXT
+   - createdAt : TIMESTAMP NOT NULL
+
+8. TABEL 'task' (Kurikulum Tugas & Quest Member)
+   - id                  : SERIAL PRIMARY KEY
+   - title               : VARCHAR(255) NOT NULL
+   - introduction        : TEXT
+   - instructions        : TEXT
+   - submissionGuidelines: TEXT
+   - rewardXp            : INTEGER DEFAULT 0 NOT NULL
+   - category            : VARCHAR(50) DEFAULT 'MAIN' NOT NULL ('MAIN' | 'SIDE')
+   - isRequired          : BOOLEAN DEFAULT TRUE NOT NULL
+   - formTemplateId      : INTEGER -> REFERENCES formTemplate(id)
+   - ttsCrosswordId      : INTEGER -> REFERENCES ttsCrossword(id)
+   - pptModuleId         : INTEGER -> REFERENCES pptModule(id)
+   - ttsScoringMode      : VARCHAR(50) DEFAULT 'COMPLETION' NOT NULL
+   - formScoringMode     : VARCHAR(50) DEFAULT 'COMPLETION' NOT NULL
+   - folderId            : VARCHAR(255) (Google Drive Folder Target)
+   - submissionType      : VARCHAR(50) DEFAULT 'FILE' ('FILE'|'LINK'|'TTS'|'FORM'|'BOTH')
+   - prerequisiteTaskId  : INTEGER -> REFERENCES task(id)
+   - deadline            : TIMESTAMP NOT NULL
+   - enableSpeedBonus    : BOOLEAN DEFAULT TRUE NOT NULL
+   - allowLateSubmission : BOOLEAN DEFAULT TRUE NOT NULL
+   - createdById         : INTEGER NOT NULL -> REFERENCES user(id)
+
+9. TABEL 'taskSubmission' (Hasil Pengumpulan Tugas Member)
+   - id               : SERIAL PRIMARY KEY
+   - taskId           : INTEGER NOT NULL -> REFERENCES task(id) ON DELETE CASCADE
+   - memberId         : INTEGER NOT NULL -> REFERENCES user(id) ON DELETE CASCADE
+   - fileUrl          : VARCHAR(1000)
+   - status           : VARCHAR(50) NOT NULL ('PENDING', 'APPROVED', 'REJECTED')
+   - feedback         : TEXT
+   - answers          : JSONB
+   - score            : INTEGER (0 - 100)
+   - xpEarned         : INTEGER
+   - timeTakenSeconds : INTEGER
+   - reviewedById     : INTEGER -> REFERENCES user(id)
+   - submittedAt      : TIMESTAMP NOT NULL
+
+10. TABEL 'ttsCrossword' & 'ttsQuestion' & 'ttsSubmission' (Engine Teka-Teki Silang)
+    - Konfigurasi crossword interaktif, daftar kata, posisi koordinat matriks, dan 
+      rekaman jawaban member beserta riwayat kesalahan kata dan XP yang diperoleh.
+
+11. TABEL 'pptModule', 'pptSlide', & 'pptModuleProgress' (Modul Belajar Interaktif)
+    - Menyimpan slide deck berbasis gambar/PDF, urutan slide, serta tracking real-time 
+      halaman terakhir dibaca dan status kelulusan modul tiap member.
+
+12. TABEL 'attendanceSession' & 'attendance' (Sistem Presensi)
+    - Sesi pertemuan, token dinamis, rentang waktu mulai/selesai, serta status kehadiran 
+      (PRESENT, LATE, EXCUSED, ABSENT).
+
+13. TABEL 'loginLog' (Keamanan & Forensik Login)
+    - Catatan lengkap upaya login: IP Address, User-Agent, Tipe Perangkat, Browser, OS, 
+      Lokasi Geografis (Kota/Negara), ISP, Deteksi VPN, Status ('SUCCESS'/'FAILED'), dan Alasan Gagal.
+
+
+================================================================================
+3. SISTEM AUTENTIKASI, KEAMANAN & FORENSIK AUDIT LOGIN
+================================================================================
+Autentikasi diimplementasikan melalui NextAuth.js v4 yang dipadukan dengan modul 
+audit forensik 'src/lib/loginLogger.js'.
+
+A. ALUR AUTENTIKASI (CREDENTIALS PROVIDER):
+   1. User memasukkan email, password, dan opsi 'Remember Me'.
+   2. Sistem mengambil data user melalui Drizzle ORM beserta relasi role, department, 
+      dan division.
+   3. Validasi Bcrypt: Password diverifikasi menggunakan 'bcrypt.compare()'.
+   4. Pemeriksaan Keaktifan Akun: Jika 'isActive === false', login diblokir dengan 
+      kode kegagalan 'ACCOUNT_INACTIVE'.
+   5. JWT Token Construction: Data peran, hak akses (permissions JSON), nama divisi, 
+      dan kode departemen ditanamkan langsung ke dalam JWT Token untuk meminimalkan 
+      query database berulang pada setiap request.
+
+B. SISTEM AUDIT & FORENSIK LOGIN ('loginLog'):
+   Setiap percobaan login (baik BERHASIL maupun GAGAL) secara otomatis dicatat ke 
+   tabel 'loginLog' dengan metadata komprehensif:
+   - IP Address & Header Ekstraksi: Mengekstrak 'x-forwarded-for', 'x-real-ip', 
+     atau 'cf-connecting-ip'.
+   - Geolocation & ISP: Melakukan lookup lokasi (Kota, Region, Negara) serta nama ISP.
+   - Deteksi VPN / Proxy: Menganalisis range IP dan header proxy.
+   - User-Agent Parsing (UAParser): Mendeteksi tipe perangkat (Desktop/Mobile/Tablet), 
+     merek/model (Apple, Samsung), OS (Windows, Android, iOS), serta Browser & Versi.
+   - Failure Reason Tracking: Mencatat secara eksplisit penyebab kegagalan seperti 
+     'USER_NOT_FOUND', 'INVALID_PASSWORD', atau 'ACCOUNT_INACTIVE'.
+
+C. FORCE CHANGE PASSWORD:
+   - Kolom 'mustChangePassword' pada tabel user memeriksa apakah pengguna baru 
+     masih menggunakan kata sandi default.
+   - Jika 'true', antarmuka secara otomatis memunculkan modal 'ForceChangePasswordModal' 
+     yang tidak dapat ditutup sebelum pengguna memperbarui kata sandi mereka.
+
+
+================================================================================
+4. ROLE-BASED ACCESS CONTROL (RBAC) & PERMISSION ENGINE
+================================================================================
+Sistem otorisasi tidak bersifat hardcoded, melainkan dinamis berbasis permission 
+JSONB yang disimpan pada tabel 'role'.
+
+A. HIERARKI PERAN (ROLES):
+   1. SUPER_ADMIN : Akses penuh tak terbatas ke semua modul dan aksi (* / all).
+   2. ADMIN       : Pengelola operasional organisasi dengan hak kelola luas.
+   3. STAFF       : Pengurus/fungsionaris divisi dengan portal khusus '/officer'.
+   4. MENTOR      : Pembimbing kelompok mentoring dengan akses penilaian tugas.
+   5. MEMBER      : Anggota umum SRE dengan akses portal member '/member'.
+
+B. STRUKTUR PERMISSIONS JSON:
+   {
+     "users": ["create", "read", "update", "delete"],
+     "tasks": ["create", "read", "update"],
+     "submissions": ["read", "update"],
+     "content": ["*"]
+   }
+
+C. ENGINE PENGECEKAN HAK AKSES ('hasAccess()'):
+   - Fungsi 'hasAccess(user, moduleName, action)' di 'src/lib/permissions.js' 
+     mengevaluasi hak akses secara real-time.
+   - Mendukung wildcard '*' untuk semua aksi dalam satu modul, serta wildcard 'all' 
+     untuk hak akses super-user.
+
+D. MIDDLEWARE ROUTE PROTECTION ('src/middleware.js'):
+   - Mengisolasi portal berdasarkan role:
+     * Member diarahkan otomatis ke '/member' jika mencoba mengakses '/dashboard'.
+     * Staff diarahkan ke '/officer' untuk pengelolaan work order dan tugas divisi.
+     * Super Admin diarahkan ke '/dashboard' utama.
+     * Pengguna yang belum terautentikasi otomatis dialihkan ke '/login' dengan callbackUrl.
+
+
+================================================================================
+5. SISTEM WORK ORDER / DELEGASI TUGAS ANTAR DEPARTEMEN (TASK ORDERS)
+================================================================================
+Fitur unggulan untuk manajemen tiket pekerjaan lintas divisi/departemen (contoh: 
+Divisi Acara mengajukan kebutuhan desain poster ke Divisi Creative Design di MNC).
+
+A. SIKLUS HIDUP TIKET (5 STAGES LIFECYCLE):
+   1. PENDING_ASSIGN   : Tiket baru dibuat oleh pemohon. Menunggu Manajer target 
+                         departemen menunjuk PIC pelaksana.
+   2. IN_PROGRESS      : PIC telah ditunjuk dan mulai mengerjakan tugas. PIC dapat 
+                         memperbarui progres berkala (25%, 50%, 75%, 100%) dan 
+                         mengunggah tautan draft (Canva/Google Drive).
+   3. WAITING_ACC      : Pengerjaan selesai 100%. Tiket diajukan ke pemohon untuk 
+                         direview dan di-ACC.
+   4. REVISION (Loop)  : Jika hasil belum sesuai, pemohon mengembalikan tiket dengan 
+                         catatan revisi spesifik. Status kembali ke IN_PROGRESS.
+   5. ACC_COMPLETED    : Pemohon menyetujui hasil akhir, memberikan rating kepuasan 
+                         (1-5 bintang) dan umpan balik.
+   6. FORWARDED_TO_SOSMED (Opsional): Estafet langsung ke tim Social Media untuk 
+                         penjadwalan posting, penulisan caption final, dan publikasi.
+   7. PUBLISHED        : Materi resmi tayang di platform publik (Instagram/LinkedIn) 
+                         dengan tautan postingan aktif.
+
+B. FITUR TEKNIS WORK ORDER:
+   - Multi-Supervisor CC: Pemohon dapat memilih lebih dari satu atasan (BPH/Kadep) 
+     sebagai tembusan pengawasan. Atasan menerima notifikasi email otomatis dan 
+     dapat memantau progres tiket secara real-time.
+   - Cascading Departemen & Divisi: Dropdown divisi target berelasi dinamis dengan 
+     departemen yang dipilih. Jika departemen berganti, divisi otomatis ter-reset.
+   - Smart PIC Filtering: Sistem membagi daftar staf menjadi 3 kategori:
+     * Staf Divisi Terkait (Rekomendasi Utama)
+     * Staf Departemen Terkait
+     * Staf Lintas Departemen Lainnya
+   - Direct WhatsApp Coordination: Tombol integrasi cepat membuka chat WhatsApp ke 
+     nomor pemohon atau nomor PIC yang bertugas untuk mempercepat konfirmasi brief.
+   - Audit Trail Komprehensif ('staffTaskOrderLog'): Setiap aksi (pembuatan, penunjukan 
+     PIC, perubahan persentase progres, permintaan revisi, hingga ACC) dicatat 
+     dengan timestamp dan nama eksekutor.
+
+
+================================================================================
+6. MODUL INTERAKTIF & GAMIFIKASI (TTS CROSSWORD & QUIZ ENGINE)
+================================================================================
+A. ALGORITMA TEKA-TEKI SILANG (TTS GENERATOR):
+   Implementasi pada 'src/lib/crosswordGenerator.js' menggunakan algoritma 
+   stochastic multi-pass backtracking:
+   1. Text Sanitization: Membersihkan input jawaban (menghilangkan spasi, tanda baca, 
+      dan konversi otomatis ke huruf kapital).
+   2. Seeded PRNG (Mulberry32): Menghasilkan layout deterministik sehingga tampilan 
+      di sisi SSR dan CSR selalu identik tanpa error hydration.
+   3. Collision & Overlap Detection: Memeriksa pertemuan huruf antar kata (intersections) 
+      dan memastikan tidak ada sel ilegal yang bersentuhan secara paralel.
+   4. Scoring & Compactness Optimization: Sistem melakukan puluhan iterasi pencarian 
+      untuk memilih matriks grid yang paling padat (density optimal) dengan rasio 
+      aspek mendekati 1:1.
+   5. Standard Numbering: Penomoran otomatis berurutan dari kiri-ke-kanan dan atas-ke-bawah 
+      untuk kategori Mendatar (Across) dan Menurun (Down).
+
+B. SISTEM PENILAIAN & VALIDASI TTS:
+   - Mode Validasi: 'MODAL' (cek per kata) atau 'END' (evaluasi total di akhir).
+   - Scoring Mode:
+     * COMPLETION   : XP penuh diberikan jika berhasil menyelesaikan seluruh kata.
+     * PROPORTIONAL : XP dihitung berdasarkan persentase kata yang benar.
+     * PERFECT      : XP hanya didapat jika 100% benar tanpa kesalahan retry.
+   - Speed Bonus: Bonus XP tambahan jika diselesaikan dalam batas waktu cepat.
+
+C. QUIZ BUILDER & AUTO-GRADING:
+   - Mendukung Multiple Choice (Pilihan Ganda) dan Essay.
+   - Auto-grading instan untuk soal pilihan ganda.
+   - Dashboard koreksi manual untuk soal essay oleh mentor/admin.
+
+
+================================================================================
+7. MODUL PEMBELAJARAN INTERAKTIF (PPT VIEWER & MONITORING PROGRES)
+================================================================================
+A. ARSITEKTUR PPT MODULE:
+   - Materi presentasi dipecah menjadi 'pptPhase' (fase/kurikulum) dan 'pptModule' (topik).
+   - Slide materi disimpan sebagai gambar resolusi tinggi atau halaman dokumen 
+     yang dioptimalkan dengan caching.
+
+B. SLIDE PROGRESS TRACKING ('pptModuleProgress'):
+   - Sistem mencatat indeks slide tertinggi yang telah dibuka member ('maxSlideIdx') 
+     dan indeks posisi saat ini ('currentSlideIdx').
+   - Mencegah member melakukan 'skip' instan: Status 'isCompleted' hanya dapat dipicu 
+     jika member telah membuka hingga slide terakhir.
+   - Sinkronisasi progres terjadi secara otomatis via Server Action dengan debounce 
+     agar tidak membebani database.
+   - Dashboard Admin '/module-progress' menyajikan grafik visual pemantauan progres 
+     seluruh anggota per modul materi.
+
+
+================================================================================
+8. SISTEM TUGAS, SUBMISSION, & SISTEM LEVELING / XP
+================================================================================
+A. MANAJEMEN QUEST (MAIN & SIDE QUEST):
+   - Tugas dibagi menjadi 'MAIN' (Wajib, XP tinggi) dan 'SIDE' (Tantangan opsional).
+   - Prerequisite Task: Tugas dapat dikunci (locked) dan baru terbuka setelah member 
+     menyelesaikan tugas prasyarat tertentu.
+   - Tipe Pengumpulan Fleksibel:
+     * FILE : Upload berkas ke folder Google Drive resmi SRE.
+     * LINK : Tautan publik (Google Docs, Figma, Canva, GitHub).
+     * TTS  : Menyelesaikan teka-teki silang interaktif yang tertaut.
+     * FORM : Mengisi form template internal yang ditentukan.
+     * BOTH : Kombinasi berkas dan link.
+
+B. ENGINE LEVELING & GAMIFIKASI ('src/lib/leveling.js'):
+   Sistem menerapkan 5 tingkatan level berbasis tema energi terbarukan:
+   -------------------------------------------------------------------------
+   Level | Nama Level   | Batas Minimum XP | Tema Warna
+   -------------------------------------------------------------------------
+   1     | RE-Source    | 0 XP             | Blue (Biru Muda)
+   2     | RE-Act       | 500 XP           | Teal (Toska)
+   3     | RE-Charge    | 1500 XP          | Green (Hijau Terang)
+   4     | RE-Gen       | 2500 XP          | Emerald (Hijau Zamrud)
+   5     | RE-Power     | 3500 XP          | Purple (Ungu Prestisius)
+   -------------------------------------------------------------------------
+   - Rumus Progres Relatif:
+     Progress (%) = ((Current_XP - Current_Tier_Min) / (Next_Tier_Min - Current_Tier_Min)) * 100
+   - XP Transaction Log: Setiap perolehan XP tercatat di 'xpTransaction' lengkap 
+     dengan sumber perolehan ('task', 'quiz', 'tts', 'attendance', atau 'manual') 
+     serta ID penilai yang memberikan poin.
+
+
+================================================================================
+9. DYNAMIC FORM BUILDER & INTEGRASI GOOGLE SHEETS / DRIVE
+================================================================================
+A. BUILDER FORM DINAMIS (GOOGLE FORMS REPLACEMENT):
+   - Admin dapat merancang formulir dengan beragam tipe input: Teks Singkat, Paragraf, 
+     Pilihan Ganda, Checkbox, Dropdown, Upload File, dan Skala Linier.
+   - Struktur soal disimpan dalam format JSONB pada kolom 'questions' di tabel 'formTemplate'.
+   - Opsi pembatasan: 'limitOneResponse' (1 akun hanya bisa isi 1 kali) dan 
+     'collectUserData' (otomatis merekam identitas member yang login).
+
+B. GOOGLE SHEETS & DRIVE SYNC:
+   - Integrasi langsung dengan Google API Service Account.
+   - Setiap formulir dapat dihubungkan ke Google Spreadsheet tertentu; data submission 
+     baru secara otomatis di-append sebagai baris baru di sheet target.
+   - File yang diunggah responden otomatis disimpan ke Google Drive Folder yang telah 
+     dikonfigurasi dan menghasilkan tautan pratinjau yang valid.
+
+
+================================================================================
+10. SISTEM PRESENSI & QR CODE ATTENDANCE
+================================================================================
+A. PENGELOLAAN SESI PRESENSI:
+   - Admin membuat sesi presensi ('attendanceSession') dengan waktu mulai, waktu 
+     berakhir, judul pertemuan, dan deskripsi acara.
+   - Setiap sesi menghasilkan Token Presensi Unik dan QR Code dinamis.
+
+B. PROSES ABSENSI MEMBER:
+   - Member dapat melakukan absensi dengan memindai QR Code atau memasukkan token sesi.
+   - Validasi Waktu: Sistem otomatis menandai status 'PRESENT' jika dalam batas waktu, 
+     atau 'LATE' jika melewati batas toleransi yang ditentukan.
+   - Member yang berhalangan hadir dapat mengajukan status 'EXCUSED' disertai catatan 
+     alasan atau bukti surat izin.
+
+
+================================================================================
+11. CMS PUBLIK, ARTIKEL BILINGUAL & SHORTLINK SERVICE
+================================================================================
+A. CMS ARTIKEL BILINGUAL (ID & EN):
+   - Tabel 'content' menyimpan judul dan isi artikel dalam dua bahasa:
+     * 'title' & 'body'     : Bahasa Inggris (Default)
+     * 'titleId' & 'bodyId' : Bahasa Indonesia
+   - Antarmuka publik membaca bahasa aktif pengguna dari 'LanguageProvider' dan 
+     secara mulus menampilkan konten sesuai bahasa yang dipilih tanpa reload halaman.
+   - Rich Text Editor menggunakan TinyMCE dengan dukungan formatting, image embed, 
+     dan blockquote.
+
+B. SRE SHORTLINK ENGINE ('/s/[slug]'):
+   - Pengelola tautan pendek internal organisasi (contoh: sre-upnvjt.com/s/recruitment).
+   - Diimplementasikan pada route handler 'src/app/s/[slug]/route.js'.
+   - Performa Tinggi: Menggunakan database lookup cepat dengan status redirect 307.
+   - Click Analytics: Secara atomik meningkatkan counter 'clicks' pada setiap kunjungan.
+   - Fitur QR Code Generator: Dashboard shortlink menyediakan tombol instan untuk 
+     mengunduh QR Code tautan dalam format SVG/PNG.
+
+
+================================================================================
+12. SISTEM NOTIFIKASI MULTI-CHANNEL (RESEND & SMTP FALLBACK)
+================================================================================
+Sistem notifikasi email ('src/lib/email.js' & 'src/lib/taskOrderEmail.js') dibangun 
+dengan arsitektur failover cerdas:
+
+A. DUAL PROVIDER FAILOVER:
+   - Primary: Resend API (HTTP-based, deliverability tinggi, anti-spam reputasi baik).
+   - Fallback: Nodemailer SMTP Gmail (otomatis aktif jika API Resend mengalami limit 
+     atau kegagalan jaringan).
+
+B. EMAIL TEMPLATE ENGINE:
+   - Email disusun dengan format HTML responsif yang elegan, berlatar belakang dark-mode 
+     khas SRE UPNVJT, lengkap dengan tombol Call-to-Action (CTA) langsung ke detail tiket.
+   - Mendukung pengiriman ke multi-penerima sekaligus, termasuk tembusan Atasan (CC).
+   - Skenario Notifikasi Email Otomatis:
+     * Notifikasi Pembuatan Tiket Baru (ke Manajer target departemen & CC atasan)
+     * Penunjukan PIC Baru (ke staf yang ditugaskan)
+     * Pembaruan Progres & Pengiriman Hasil Draft (ke pemohon)
+     * Permintaan Revisi (ke PIC pelaksana dengan kutipan catatan revisi)
+     * ACC & Penyelesaian Tiket (ke PIC pelaksana dan pemohon)
+     * Penerusan ke Tim Medsos untuk jadwal posting
+
+
+================================================================================
+13. STRUKTUR DIREKTORI CODEBASE & ALUR DATA
+================================================================================
+src/
+├── app/
+│   ├── (dashboard)/            # Portal Admin & Super Admin (RBAC Protected)
+│   │   ├── activities/         # Manajemen log aktivitas
+│   │   ├── attendance/         # Kelola sesi presensi & QR
+│   │   ├── content/            # CMS artikel & berita
+│   │   ├── dashboard/          # Analytics, login-logs, dan statistik
+│   │   ├── departments/        # Struktur departemen & divisi
+│   │   ├── forms/              # Dynamic Form Builder
+│   │   ├── groups/             # Kelompok mentoring
+│   │   ├── literature/         # Bank literatur & riset
+│   │   ├── module-progress/    # Monitoring progres baca PPT
+│   │   ├── ppt/                # Manajemen slide PPT
+│   │   ├── quiz/               # Pembuat kuis & soal
+│   │   ├── roles/              # Pengaturan izin hak akses RBAC
+│   │   ├── tasks/              # Pembuat quest kurikulum
+│   │   ├── submissions/        # Penilaian tugas member
+│   │   ├── tts/                # Builder teka-teki silang
+│   │   ├── tts-logs/           # Log pengerjaan & analisis jawaban TTS
+│   │   └── users/              # Manajemen akun & role anggota
+│   ├── (member)/               # Portal Khusus Anggota SRE ('/member')
+│   │   ├── attendance/         # Presensi mandiri member
+│   │   ├── leaderboard/        # Klasemen XP & peringkat level
+│   │   ├── ppt/                # Viewer modul PPT interaktif
+│   │   ├── profile/            # Profil & riwayat XP
+│   │   ├── quiz/               # Pengerjaan kuis
+│   │   ├── tasks/              # Papan quest (Main & Side)
+│   │   └── tts/                # Player teka-teki silang
+│   ├── (staff)/                # Portal Fungsionaris/Staff ('/officer')
+│   │   └── officer/orders/     # Task Orders & Work Order Management
+│   ├── actions/                # Server Actions (Mutasi data aman)
+│   │   ├── taskOrderActions.js # CRUD & alur kerja tiket work order
+│   │   ├── ttsActions.js       # Validasi & submission jawaban TTS
+│   │   └── ...                 # Server actions lainnya
+│   ├── api/                    # Route Handlers (Auth, Webhook, Upload)
+│   └── s/[slug]/               # Engine Fast Redirect Shortlink
+├── components/                 # Reusable UI Components
+├── db/
+│   └── schema.js               # Definisi Skema Tabel PostgreSQL (Drizzle)
+├── i18n/                       # Kamus Bahasa (id.json & en.json)
+└── lib/                        # Modul Utilitas & Helper
+    ├── authOptions.js          # Konfigurasi NextAuth & JWT
+    ├── crosswordGenerator.js   # Algoritma teka-teki silang
+    ├── db.js                   # Drizzle Database Client
+    ├── email.js                # Email dispatcher (Resend + Nodemailer)
+    ├── leveling.js             # Kalkulasi level & XP tiers
+    ├── loginLogger.js          # Forensik & pencatat audit login
+    └── permissions.js          # Engine validasi hak akses RBAC
+
+
+================================================================================
+14. PANDUAN DEPLOYMENT, ENVIRONMENT VARIABLES & TROUBLESHOOTING
+================================================================================
+A. VARIABEL LINGKUNGAN (.env):
+   - DATABASE_URL         : Connection string PostgreSQL Supabase (Pooler port 5432).
+   - NEXTAUTH_SECRET      : Kunci enkripsi token JWT sesi.
+   - NEXTAUTH_URL         : URL root website (misal: https://sre-upnvjt.com).
+   - RESEND_API_KEY       : Kunci API untuk layanan email Resend.
+   - EMAIL_FROM_RESEND    : Alamat pengirim resmi email organisasi.
+   - EMAIL_HOST/PORT/USER/PASS : Konfigurasi SMTP fallback (Gmail).
+   - GOOGLE_CLIENT_ID / SECRET / REFRESH_TOKEN : Autentikasi Google API (Drive/Sheets).
+
+B. PROSEDUR MIGRASI DATABASE (DRIZZLE ORM):
+   1. Modifikasi skema di 'src/db/schema.js'.
+   2. Jalankan pembuatan migrasi: 'pnpm drizzle-kit generate'
+   3. Terapkan perubahan ke database: 'pnpm drizzle-kit push' atau eksekusi script 
+      migrasi manual di folder 'scripts/'.
+
+C. CATATAN PENTING & BEST PRACTICES:
+   1. Cache Cleaning: Jika terjadi ketidaksesuaian tampilan translasi atau komponen 
+      Next.js, hapus cache lokal '.next' dan lakukan restart dev server.
+   2. Port Pooler: Selalu gunakan Supabase Session Pooler (port 5432 atau 6543) 
+      untuk mencegah connection exhaustion pada runtime serverless.
+   3. Kebijakan Iconography: Gunakan icon resmi dari 'lucide-react' di seluruh UI 
+      dan hindari penggunaan emoji mentah pada kode komponen.
+
+================================================================================
+                        AKHIR DOKUMEN TEKNIS
+================================================================================
+

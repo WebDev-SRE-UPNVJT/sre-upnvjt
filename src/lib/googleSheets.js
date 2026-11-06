@@ -1280,3 +1280,211 @@ export async function syncAllTaskSubmissionsToSheet(spreadsheetId, submissions =
 }
 
 
+
+
+// ============================================================
+// EVENT RSVP GOOGLE SHEETS & DRIVE INTEGRATION
+// ============================================================
+
+/**
+ * Otomatis membuat Google Drive Folder dan Google Spreadsheet untuk event RSVP
+ */
+export async function createEventSpreadsheetAndDrive(eventTitle, customQuestions = []) {
+  try {
+    const auth = getGoogleOAuth2Client();
+    const sheets = google.sheets({ version: "v4", auth });
+    const drive = google.drive({ version: "v3", auth });
+
+    const safeTitle = (eventTitle || "Kegiatan SRE").trim();
+    const parentFolderId = process.env.GOOGLE_DRIVE_FOLDER_ID;
+
+    // 1. Buat Folder Google Drive Khusus Acara
+    const folderMetadata = {
+      name: `[RSVP] ${safeTitle} (Berkas)`,
+      mimeType: "application/vnd.google-apps.folder",
+      ...(parentFolderId ? { parents: [parentFolderId] } : {}),
+    };
+
+    const folderRes = await drive.files.create({
+      requestBody: folderMetadata,
+      fields: "id, webViewLink",
+      supportsAllDrives: true,
+    });
+
+    const driveFolderId = folderRes.data.id;
+    const driveFolderUrl = folderRes.data.webViewLink || `https://drive.google.com/drive/folders/${driveFolderId}`;
+
+    try {
+      await drive.permissions.create({
+        fileId: driveFolderId,
+        requestBody: { role: "reader", type: "anyone" },
+        supportsAllDrives: true,
+      });
+    } catch (permErr) {
+      console.warn("[GoogleDrive] Folder permission warning:", permErr.message);
+    }
+
+    // 2. Buat Google Spreadsheet
+    const sheetHeaders = [
+      "Timestamp",
+      "No. Registrasi",
+      "Nama Lengkap",
+      "Email",
+      "No. WhatsApp",
+      "Kategori Tiket",
+      "Biaya (IDR)",
+      "Status Verifikasi",
+      "Bukti Transfer (URL)",
+      "NPM (Mahasiswa UPN)",
+      "Jurusan / Major",
+      "Foto KTM (URL)",
+      "Instansi / Kampus",
+      "Batch SRE",
+      "Catatan Peserta",
+      ...(customQuestions || []).map(q => q.label || q.question || "Pertanyaan"),
+    ];
+
+    const createSheetRes = await sheets.spreadsheets.create({
+      requestBody: {
+        properties: {
+          title: `[RSVP Responses] ${safeTitle}`,
+        },
+        sheets: [
+          {
+            properties: {
+              title: "RSVP Responses 1",
+              gridProperties: { frozenRowCount: 1 },
+            },
+          },
+        ],
+      },
+    });
+
+    const spreadsheetId = createSheetRes.data.spreadsheetId;
+    const spreadsheetUrl = createSheetRes.data.spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
+    const targetSheetId = createSheetRes.data?.sheets?.[0]?.properties?.sheetId ?? 0;
+
+    // Tulis header
+    await sheets.spreadsheets.values.update({
+      spreadsheetId,
+      range: "RSVP Responses 1!A1",
+      valueInputOption: "USER_ENTERED",
+      requestBody: {
+        values: [sheetHeaders],
+      },
+    });
+
+    // Format header warna emerald SRE
+    try {
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId,
+        requestBody: {
+          requests: [
+            {
+              repeatCell: {
+                range: {
+                  sheetId: targetSheetId,
+                  startRowIndex: 0,
+                  endRowIndex: 1,
+                  startColumnIndex: 0,
+                  endColumnIndex: sheetHeaders.length,
+                },
+                cell: {
+                  userEnteredFormat: {
+                    backgroundColor: { red: 0.06, green: 0.73, blue: 0.51 },
+                    textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 }, fontSize: 10 },
+                    horizontalAlignment: "CENTER",
+                  },
+                },
+                fields: "userEnteredFormat(backgroundColor,textFormat,horizontalAlignment)",
+              },
+            },
+          ],
+        },
+      });
+    } catch {}
+
+    // Pindahkan Spreadsheet ke dalam Folder Drive acara
+    try {
+      await drive.files.update({
+        fileId: spreadsheetId,
+        addParents: driveFolderId,
+        fields: "id, parents",
+        supportsAllDrives: true,
+      });
+    } catch {}
+
+    try {
+      await drive.permissions.create({
+        fileId: spreadsheetId,
+        requestBody: { role: "reader", type: "anyone" },
+        supportsAllDrives: true,
+      });
+    } catch {}
+
+    return {
+      spreadsheetId,
+      spreadsheetUrl,
+      driveFolderId,
+      driveFolderUrl,
+    };
+  } catch (error) {
+    console.error("[GoogleSheets] Error creating event spreadsheet & drive:", error);
+    throw error;
+  }
+}
+
+/**
+ * Append baris RSVP baru ke Google Spreadsheet
+ */
+export async function appendEventRsvpToSheet(spreadsheetId, regData, customQuestions = []) {
+  if (!spreadsheetId) return null;
+  try {
+    const auth = getGoogleOAuth2Client();
+    const sheets = google.sheets({ version: "v4", auth });
+
+    const v = regData.verificationData || {};
+    const answers = regData.customAnswers || {};
+
+    const customRowValues = (customQuestions || []).map(q => {
+      const qKey = q.id || q.label;
+      const ans = answers[qKey];
+      if (Array.isArray(ans)) return ans.join(", ");
+      return ans !== undefined && ans !== null ? String(ans) : "";
+    });
+
+    const row = [
+      new Date(regData.submittedAt || Date.now()).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }),
+      `#REG-${regData.id || ""}`,
+      regData.fullName || "",
+      regData.email || "",
+      regData.phone || "",
+      regData.ticketTierName || "General",
+      regData.ticketPrice || 0,
+      regData.status || "PENDING",
+      regData.paymentProofUrl || "",
+      v.npm || "",
+      v.major || "",
+      v.ktmUrl || "",
+      regData.institution || v.institution || "",
+      v.sreBatch || "",
+      regData.notes || "",
+      ...customRowValues,
+    ];
+
+    await sheets.spreadsheets.values.append({
+      spreadsheetId,
+      range: "RSVP Responses 1!A1",
+      valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
+      requestBody: {
+        values: [row],
+      },
+    });
+
+    return true;
+  } catch (err) {
+    console.error("[GoogleSheets] Error appending event RSVP row:", err);
+    return false;
+  }
+}

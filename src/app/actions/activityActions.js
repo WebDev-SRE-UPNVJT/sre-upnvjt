@@ -8,11 +8,12 @@ import { hasAccess } from "@/lib/permissions";
 
 import { uploadToR2 } from "@/lib/r2";
 
-const R2_PUBLIC_URL = process.env.R2_PUBLIC_URL || "https://cdn.webly.biz.id/";
+const R2_PUBLIC_URL = process.env.R2_PUBLIC_URL || "";
 
 async function getSharp() {
   try {
-    const mod = await import("sharp");
+    const importDynamic = new Function("modulePath", "return import(modulePath)");
+    const mod = await importDynamic("sharp");
     let fn = mod?.default || mod;
     if (typeof fn !== "function" && fn?.default) {
       fn = fn.default;

@@ -11,7 +11,8 @@ const R2_PUBLIC_URL = process.env.R2_PUBLIC_URL || "https://cdn.webly.biz.id/";
 
 async function getSharp() {
   try {
-    const sharpModule = await import('sharp');
+    const importDynamic = new Function("modulePath", "return import(modulePath)");
+    const sharpModule = await importDynamic('sharp');
     let fn = sharpModule?.default || sharpModule;
     if (typeof fn !== 'function' && fn?.default) {
       fn = fn.default;
@@ -22,7 +23,7 @@ async function getSharp() {
     console.warn("[upload] Sharp module imported but no function found:", typeof fn);
     return null;
   } catch (err) {
-    console.warn("[upload] Sharp native library not available, skipping webp conversion:", err?.message || err);
+    console.warn("[upload] Sharp native library not available, fallback to direct upload:", err?.message || err);
     return null;
   }
 }
