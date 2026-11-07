@@ -2,14 +2,27 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { attendanceSession, attendance } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "@/lib/authOptions";
+import { hasAccess } from "@/lib/permissions";
 
 export async function PUT(req, { params }) {
   try {
     const sessionUser = await getServerSession(authOptions);
     if (!sessionUser?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const canUpdate =
+      hasAccess(sessionUser.user, "attendance", "update") ||
+      sessionUser.user.roleName === "SUPER_ADMIN" ||
+      sessionUser.user.roleName === "ADMIN";
+
+    if (!canUpdate) {
+      return NextResponse.json(
+        { error: "Akses ditolak: Anda tidak memiliki izin untuk mengubah sesi absensi." },
+        { status: 403 }
+      );
     }
 
     const p = await params;
@@ -50,6 +63,18 @@ export async function DELETE(req, { params }) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const canDelete =
+      hasAccess(sessionUser.user, "attendance", "delete") ||
+      sessionUser.user.roleName === "SUPER_ADMIN" ||
+      sessionUser.user.roleName === "ADMIN";
+
+    if (!canDelete) {
+      return NextResponse.json(
+        { error: "Akses ditolak: Anda tidak memiliki izin untuk menghapus sesi absensi." },
+        { status: 403 }
+      );
+    }
+
     const p = await params;
     const id = parseInt(p.id);
 
@@ -58,7 +83,7 @@ export async function DELETE(req, { params }) {
     // Delete session
     await db.delete(attendanceSession).where(eq(attendanceSession.id, id));
 
-    return NextResponse.json({ success: true, message: "Sesi presensi dan data absensi terkait berhasil dihapus" });
+    return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

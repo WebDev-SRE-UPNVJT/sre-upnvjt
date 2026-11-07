@@ -5,6 +5,10 @@ import { content, contentCategory, user } from "@/db/schema";
 import { eq, desc, asc } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { normalizeHtmlImages, resolveImageUrl } from "@/lib/imageUrl";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "@/lib/authOptions";
+import { hasAccess } from "@/lib/permissions";
+import { sanitizeHtml } from "@/lib/sanitizeHtml";
 
 // ==========================================
 // 1. Content Categories Actions
@@ -24,6 +28,14 @@ export async function getContentCategories() {
 
 export async function createContentCategory(data) {
   try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return { success: false, error: "Unauthorized: Silakan login terlebih dahulu." };
+    }
+    if (!hasAccess(session.user, "content", "create")) {
+      return { success: false, error: "Akses ditolak: Anda tidak memiliki izin untuk menambah kategori artikel." };
+    }
+
     const { name, slug, description, color } = data;
     const generatedSlug = (slug || name)
       .toLowerCase()
@@ -53,6 +65,14 @@ export async function createContentCategory(data) {
 
 export async function updateContentCategory(id, data) {
   try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return { success: false, error: "Unauthorized: Silakan login terlebih dahulu." };
+    }
+    if (!hasAccess(session.user, "content", "update")) {
+      return { success: false, error: "Akses ditolak: Anda tidak memiliki izin untuk mengubah kategori artikel." };
+    }
+
     const { name, slug, description, color } = data;
     const generatedSlug = slug
       ? slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '')
@@ -85,6 +105,14 @@ export async function updateContentCategory(id, data) {
 
 export async function deleteContentCategory(id) {
   try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return { success: false, error: "Unauthorized: Silakan login terlebih dahulu." };
+    }
+    if (!hasAccess(session.user, "content", "delete")) {
+      return { success: false, error: "Akses ditolak: Anda tidak memiliki izin untuk menghapus kategori artikel." };
+    }
+
     await db.delete(contentCategory).where(eq(contentCategory.id, id));
 
     revalidatePath("/content");
@@ -103,18 +131,30 @@ export async function deleteContentCategory(id) {
 
 export async function createContent(data) {
   try {
-    const { title, titleId, slug, body, bodyId, imageUrl, isPublished, updatedById, categoryId } = data;
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return { success: false, error: "Unauthorized: Silakan login terlebih dahulu." };
+    }
+    if (!hasAccess(session.user, "content", "create")) {
+      return { success: false, error: "Akses ditolak: Anda tidak memiliki izin untuk membuat artikel baru." };
+    }
+
+    const { title, titleId, slug, body, bodyId, imageUrl, isPublished, categoryId } = data;
     
+    // Sanitize HTML bodies to eliminate any Stored XSS vectors
+    const sanitizedBody = body ? sanitizeHtml(normalizeHtmlImages(body)) : "";
+    const sanitizedBodyId = bodyId ? sanitizeHtml(normalizeHtmlImages(bodyId)) : null;
+
     const [result] = await db.insert(content).values({
-      title,
+      title: title?.trim(),
       titleId: titleId?.trim() || null,
-      slug,
-      body: normalizeHtmlImages(body),
-      bodyId: bodyId ? normalizeHtmlImages(bodyId) : null,
+      slug: slug?.trim(),
+      body: sanitizedBody,
+      bodyId: sanitizedBodyId,
       categoryId: categoryId ? parseInt(categoryId, 10) : null,
       imageUrl: imageUrl ? resolveImageUrl(imageUrl) : null,
       isPublished: isPublished !== undefined ? isPublished : false,
-      updatedById,
+      updatedById: parseInt(session.user.id),
       createdAt: new Date(),
     }).returning({ id: content.id });
 
@@ -139,7 +179,15 @@ export async function createContent(data) {
 
 export async function updateContent(id, data) {
   try {
-    const { title, titleId, slug, body, bodyId, imageUrl, isPublished, updatedById, categoryId } = data;
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return { success: false, error: "Unauthorized: Silakan login terlebih dahulu." };
+    }
+    if (!hasAccess(session.user, "content", "update")) {
+      return { success: false, error: "Akses ditolak: Anda tidak memiliki izin untuk mengubah artikel." };
+    }
+
+    const { title, titleId, slug, body, bodyId, imageUrl, isPublished, categoryId } = data;
     
     const existing = await db.query.content.findFirst({ where: eq(content.id, id) });
     if (imageUrl !== undefined && existing?.imageUrl && existing.imageUrl !== imageUrl) {
@@ -151,20 +199,22 @@ export async function updateContent(id, data) {
       }
     }
 
-    await db.update(content).set({
-      title,
+    const updatePayload = {
+      ...(title && { title: title.trim() }),
       titleId: titleId !== undefined ? (titleId?.trim() || null) : undefined,
-      slug,
-      body: body !== undefined ? normalizeHtmlImages(body) : undefined,
-      bodyId: bodyId !== undefined ? (bodyId ? normalizeHtmlImages(bodyId) : null) : undefined,
+      ...(slug && { slug: slug.trim() }),
+      body: body !== undefined ? sanitizeHtml(normalizeHtmlImages(body)) : undefined,
+      bodyId: bodyId !== undefined ? (bodyId ? sanitizeHtml(normalizeHtmlImages(bodyId)) : null) : undefined,
       categoryId: categoryId !== undefined ? (categoryId ? parseInt(categoryId, 10) : null) : undefined,
       imageUrl: imageUrl !== undefined ? (imageUrl ? resolveImageUrl(imageUrl) : null) : undefined,
-      isPublished,
-      updatedById,
-    }).where(eq(content.id, id));
+      ...(isPublished !== undefined && { isPublished }),
+      updatedById: parseInt(session.user.id),
+    };
+
+    await db.update(content).set(updatePayload).where(eq(content.id, id));
 
     revalidatePath("/content");
-    revalidatePath(`/articles/${slug}`);
+    revalidatePath(`/articles/${slug || existing?.slug}`);
     revalidatePath("/articles");
     revalidatePath("/dashboard/content");
     revalidatePath("/");
@@ -185,6 +235,14 @@ export async function updateContent(id, data) {
 
 export async function deleteContent(id) {
   try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return { success: false, error: "Unauthorized: Silakan login terlebih dahulu." };
+    }
+    if (!hasAccess(session.user, "content", "delete")) {
+      return { success: false, error: "Akses ditolak: Anda tidak memiliki izin untuk menghapus artikel." };
+    }
+
     const existing = await db.query.content.findFirst({ where: eq(content.id, id) });
     await db.delete(content).where(eq(content.id, id));
 

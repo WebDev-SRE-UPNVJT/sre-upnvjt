@@ -26,10 +26,12 @@ export default async function MemberAbsensiPage() {
     with: { role: true }
   });
 
-  const allSessions = await db.query.attendanceSession.findMany({
+  const rawSessions = await db.query.attendanceSession.findMany({
     orderBy: [desc(attendanceSession.date)],
   });
 
+  // Strip verification token to prevent physical presence bypass
+  const allSessions = rawSessions.map(({ token, ...rest }) => rest);
   const validSessions = allSessions;
 
   // Fetch only this member's attendance history

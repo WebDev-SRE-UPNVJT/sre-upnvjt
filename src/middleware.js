@@ -3,7 +3,11 @@ import { getToken } from "next-auth/jwt";
 import { NextResponse } from "next/server";
 
 export default async function middleware(req, event) {
-  const secret = process.env.NEXTAUTH_SECRET || "fallback_secret_for_dev_only";
+  const secret = process.env.NEXTAUTH_SECRET;
+  if (!secret) {
+    console.error("FATAL: NEXTAUTH_SECRET is not defined in environment.");
+    return new NextResponse("Server configuration error: Authentication secret missing", { status: 500 });
+  }
   const token = await getToken({ req, secret });
   const isAuth = !!token;
   const isAuthPage = req.nextUrl.pathname.startsWith("/login");

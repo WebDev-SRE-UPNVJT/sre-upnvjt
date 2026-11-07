@@ -12,6 +12,7 @@ import {
 import { useTheme } from "next-themes";
 import { useLanguage } from "@/i18n/LanguageProvider";
 import { resolveImageUrl, normalizeHtmlImages } from "@/lib/imageUrl";
+import { sanitizeHtml } from "@/lib/sanitizeHtml";
 import { getCategoryBadgeStyle } from "@/app/(dashboard)/content/ContentClient";
 
 const TwitterIcon = ({ className = "w-4 h-4" }) => (
@@ -97,6 +98,8 @@ export default function ArticleDetailClient({ articleData, relatedArticles = [],
     });
     // Fix image src attributes (e.g. src="api/cdn/..." -> src="/api/cdn/...")
     clean = normalizeHtmlImages(clean);
+    // Sanitize HTML to prevent Stored XSS
+    clean = sanitizeHtml(clean);
     return clean;
   }, [rawBody]);
 

@@ -350,39 +350,52 @@ export async function POST(req, { params }) {
       }
     } else {
       // Standalone TTS game (without linked task)
-      const configuredXp = crossword.rewardXp !== undefined && crossword.rewardXp !== null ? crossword.rewardXp : 0;
-      xpEarned = configuredXp;
-      if (score < 50 && xpEarned > 0) {
-        xpEarned = Math.round(xpEarned * (score / 100));
-      }
+      // Check whether user has already completed this standalone crossword to prevent infinite XP farming
+      const existingTtsSubmission = await db.query.ttsSubmission.findFirst({
+        where: and(
+          eq(ttsSubmission.crosswordId, crossword.id),
+          eq(ttsSubmission.memberId, memberId)
+        ),
+      });
 
-      if (xpEarned > 0) {
-        const profile = await db.query.memberProfile.findFirst({
-          where: eq(memberProfile.userId, memberId),
-        });
-
-        if (!profile) {
-          await db.insert(memberProfile).values({
-            userId: memberId,
-            xp: xpEarned,
-            level: Math.floor(xpEarned / 100) + 1,
-          });
-        } else {
-          const nextXp = profile.xp + xpEarned;
-          const nextLevel = Math.floor(nextXp / 100) + 1;
-          await db
-            .update(memberProfile)
-            .set({ xp: nextXp, level: nextLevel })
-            .where(eq(memberProfile.userId, memberId));
+      if (existingTtsSubmission) {
+        // Already completed previously; zero out XP earned to ensure strictly idempotent scoring
+        xpEarned = 0;
+      } else {
+        const configuredXp = crossword.rewardXp !== undefined && crossword.rewardXp !== null ? crossword.rewardXp : 0;
+        xpEarned = configuredXp;
+        if (score < 50 && xpEarned > 0) {
+          xpEarned = Math.round(xpEarned * (score / 100));
         }
 
-        await db.insert(xpTransaction).values({
-          userId: memberId,
-          amount: xpEarned,
-          reason: `Penyelesaian Game TTS: ${crossword.title} (${correctCount}/${totalQuestions} Benar)`,
-          sourceType: "tts",
-          sourceId: crossword.id,
-        });
+        if (xpEarned > 0) {
+          const profile = await db.query.memberProfile.findFirst({
+            where: eq(memberProfile.userId, memberId),
+          });
+
+          if (!profile) {
+            await db.insert(memberProfile).values({
+              userId: memberId,
+              xp: xpEarned,
+              level: Math.floor(xpEarned / 100) + 1,
+            });
+          } else {
+            const nextXp = profile.xp + xpEarned;
+            const nextLevel = Math.floor(nextXp / 100) + 1;
+            await db
+              .update(memberProfile)
+              .set({ xp: nextXp, level: nextLevel })
+              .where(eq(memberProfile.userId, memberId));
+          }
+
+          await db.insert(xpTransaction).values({
+            userId: memberId,
+            amount: xpEarned,
+            reason: `Penyelesaian Game TTS: ${crossword.title} (${correctCount}/${totalQuestions} Benar)`,
+            sourceType: "tts",
+            sourceId: crossword.id,
+          });
+        }
       }
     }
 

@@ -2,12 +2,22 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { event, eventRegistration } from "@/db/schema";
 import { eq, and, desc } from "drizzle-orm";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "@/lib/authOptions";
+import { hasAccess } from "@/lib/permissions";
 import { appendEventRsvpToSheet } from "@/lib/googleSheets";
 
 export async function GET(req, { params }) {
   try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized: Silakan login terlebih dahulu." }, { status: 401 });
+    }
+
+    if (!hasAccess(session.user, "events", "read")) {
+      return NextResponse.json({ error: "Akses ditolak: Anda tidak memiliki izin untuk melihat data pendaftaran event." }, { status: 403 });
+    }
+
     const resolvedParams = await params;
     const eventId = parseInt(resolvedParams.id);
     const data = await db.query.eventRegistration.findMany({
@@ -24,7 +34,11 @@ export async function PUT(req, { params }) {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Unauthorized: Silakan login terlebih dahulu." }, { status: 401 });
+    }
+
+    if (!hasAccess(session.user, "events", "update")) {
+      return NextResponse.json({ error: "Akses ditolak: Anda tidak memiliki izin untuk mengubah status pendaftaran event." }, { status: 403 });
     }
 
     const resolvedParams = await params;

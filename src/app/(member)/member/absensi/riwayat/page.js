@@ -26,10 +26,19 @@ export default async function RiwayatAbsensiPage() {
     with: { session: true },
   });
 
-  // Ambil semua sesi yang pernah ada (untuk kalkulasi sesi belum diisi)
-  const allSessions = await db.query.attendanceSession.findMany({
+  // Ambil semua sesi yang pernah ada (untuk kalkulasi sesi belum diisi), tanpa token rahasia
+  const rawSessions = await db.query.attendanceSession.findMany({
     orderBy: [desc(attendanceSession.date)],
   });
+  const allSessions = rawSessions.map(({ token, ...rest }) => rest);
 
-  return <RiwayatAbsensiClient records={records} allSessions={allSessions} />;
+  const safeRecords = records.map((rec) => {
+    if (rec.session?.token) {
+      const { token, ...safeSession } = rec.session;
+      return { ...rec, session: safeSession };
+    }
+    return rec;
+  });
+
+  return <RiwayatAbsensiClient records={safeRecords} allSessions={allSessions} />;
 }

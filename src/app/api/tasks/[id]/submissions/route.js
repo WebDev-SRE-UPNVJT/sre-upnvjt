@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { taskSubmission, task, memberProfile, xpTransaction } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import { authOptions } from "@/lib/authOptions";
 import { getServerSession } from "next-auth/next";
+import { hasAccess } from "@/lib/permissions";
 import { google } from "googleapis";
 import { Readable } from "stream";
 import { calculateSpeedBonusXp } from "@/lib/xpUtils";
@@ -14,10 +15,28 @@ export const maxDuration = 120; // 2 minutes timeout for large file uploads to G
 
 export async function GET(req, { params }) {
   try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const p = await params;
     const taskId = parseInt(p.id);
+
+    const roleName = (session.user.roleName || "").toUpperCase();
+    const canViewAll =
+      hasAccess(session.user, "submissions", "read") ||
+      hasAccess(session.user, "tasks", "read") ||
+      roleName === "SUPER_ADMIN" ||
+      roleName === "ADMIN" ||
+      roleName.includes("MENTOR");
+
+    const whereClause = canViewAll
+      ? (t, { eq }) => eq(t.taskId, taskId)
+      : (t, { eq, and }) => and(eq(t.taskId, taskId), eq(t.memberId, parseInt(session.user.id)));
+
     const submissions = await db.query.taskSubmission.findMany({
-      where: (t, { eq }) => eq(t.taskId, taskId),
+      where: whereClause,
       with: {
         member: { columns: { id: true, name: true } },
       },
@@ -36,6 +55,21 @@ export async function PUT(req, { params }) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const roleName = (session.user.roleName || "").toUpperCase();
+    const canReview =
+      hasAccess(session.user, "submissions", "update") ||
+      hasAccess(session.user, "tasks", "update") ||
+      roleName === "SUPER_ADMIN" ||
+      roleName === "ADMIN" ||
+      roleName.includes("MENTOR");
+
+    if (!canReview) {
+      return NextResponse.json(
+        { error: "Akses ditolak: Anda tidak memiliki izin untuk menilai submisi tugas." },
+        { status: 403 }
+      );
+    }
+
     const p = await params;
     const taskId = parseInt(p.id);
     const body = await req.json();
@@ -43,6 +77,10 @@ export async function PUT(req, { params }) {
 
     if (!submissionId || !status) {
       return NextResponse.json({ error: "ID submisi dan status wajib diisi" }, { status: 400 });
+    }
+
+    if (status !== "APPROVED" && status !== "REJECTED" && status !== "PENDING") {
+      return NextResponse.json({ error: "Status submisi tidak valid" }, { status: 400 });
     }
 
     // Fetch submission & task to verify and get reward details
@@ -61,6 +99,14 @@ export async function PUT(req, { params }) {
 
     if (!submission) {
       return NextResponse.json({ error: "Submisi tidak ditemukan" }, { status: 404 });
+    }
+
+    // BOLA Protection: A member cannot evaluate or approve their own submission
+    if (Number(session.user.id) === submission.memberId) {
+      return NextResponse.json(
+        { error: "Akses ditolak: Anda tidak dapat menilai atau menyetujui submisi tugas Anda sendiri." },
+        { status: 403 }
+      );
     }
 
     const wasApproved = submission.status === "APPROVED";
@@ -101,8 +147,8 @@ export async function PUT(req, { params }) {
       }
     }
 
-    // Hitung total target XP yang seharusnya didapatkan untuk submisi ini
-    const parsedBonusXp = parseInt(bonusXp) || 0;
+    // Hitung total target XP yang seharusnya didapatkan untuk submisi ini (dibatasi 0 - 1000 XP untuk mencegah manipulasi)
+    const parsedBonusXp = Math.max(0, Math.min(1000, parseInt(bonusXp) || 0));
     const isSpeedBonusEnabled = submission.task?.enableSpeedBonus !== false;
     let speedBonusXp = 0;
     if (isSpeedBonusEnabled && (submission.task?.rewardXp || 0) > 0) {
