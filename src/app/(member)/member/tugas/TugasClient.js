@@ -4,13 +4,14 @@ import React, { useState, useMemo, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Crown, Swords, Clock, ChevronRight, Search, Sparkles,
-  Compass,
+  Compass, ChevronsUpDown,
 } from "lucide-react";
 import { useLanguage } from "@/i18n/LanguageProvider";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { EmptyState } from "../components/ui/CommonUI";
 import QuestCard from "./components/QuestCard";
+import SideQuestAccordionGroup from "./components/SideQuestAccordionGroup";
 import QuestDetailModal from "./components/QuestDetailModal";
 import {
   stripHtml,
@@ -20,6 +21,8 @@ import {
   getStatus,
   getStatusLabel,
   STATUS_CONFIG,
+  groupQuestsByModule,
+  computeInitialExpandedGroups,
 } from "./utils/taskHelpers";
 
 // Re-export helpers for backward compatibility
@@ -108,15 +111,66 @@ export default function TugasClient({ user, initialTasks, initialSubmissions, in
   }, [mainQuests, statusFilter, search, submissions]);
 
   const filteredSideQuests = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return sideQuests
       .filter((tk) => {
         const status = getStatus(tk.id, submissions);
         if (statusFilter !== "ALL" && status !== statusFilter) return false;
-        if (search && !tk.title.toLowerCase().includes(search.toLowerCase())) return false;
+        if (q) {
+          const inTitle = (tk.title || "").toLowerCase().includes(q);
+          const inModule = (tk.pptModule?.title || "").toLowerCase().includes(q);
+          if (!inTitle && !inModule) return false;
+        }
         return true;
       })
       .sort((a, b) => new Date(a.deadline) - new Date(b.deadline));
   }, [sideQuests, statusFilter, search, submissions]);
+
+  // Group Side Quests by Module (pptModule with smart fallback)
+  const sideQuestGroups = useMemo(() => {
+    return groupQuestsByModule(filteredSideQuests, submissions, language);
+  }, [filteredSideQuests, submissions, language]);
+
+  const isSideFilterActive = Boolean(search.trim()) || statusFilter !== "ALL";
+  const filterScope = `${statusFilter}::${search.trim()}`;
+
+  const defaultExpandedGroups = useMemo(() => {
+    return computeInitialExpandedGroups(sideQuestGroups);
+  }, [sideQuestGroups]);
+
+  const [expandedOverrides, setExpandedOverrides] = useState({ scope: "", map: {} });
+  const activeOverrides =
+    expandedOverrides.scope === filterScope ? expandedOverrides.map : {};
+
+  const isGroupOpen = (groupKey) => {
+    if (activeOverrides[groupKey] !== undefined) {
+      return activeOverrides[groupKey];
+    }
+    return isSideFilterActive ? true : Boolean(defaultExpandedGroups[groupKey]);
+  };
+
+  const handleToggleGroup = (groupKey) => {
+    const currentlyOpen = isGroupOpen(groupKey);
+    setExpandedOverrides((prev) => ({
+      scope: filterScope,
+      map: {
+        ...(prev.scope === filterScope ? prev.map : {}),
+        [groupKey]: !currentlyOpen,
+      },
+    }));
+  };
+
+  const allSideGroupsOpen =
+    sideQuestGroups.length > 0 && sideQuestGroups.every((g) => isGroupOpen(g.key));
+
+  const handleToggleAllSideGroups = () => {
+    const targetOpen = !allSideGroupsOpen;
+    const next = {};
+    for (const g of sideQuestGroups) {
+      next[g.key] = targetOpen;
+    }
+    setExpandedOverrides({ scope: filterScope, map: next });
+  };
 
   // Overall Stats
   const approvedCount = submissions.filter((s) => s.status === "APPROVED").length;
@@ -344,35 +398,58 @@ export default function TugasClient({ user, initialTasks, initialSubmissions, in
         {/* ========================================================= */}
         {(questCategory === "ALL" || questCategory === "SIDE") && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-emerald-500/15">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-emerald-500/15">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-sm">
+                <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-sm shrink-0">
                   <Swords className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
                     <span>{language === "en" ? "Side Quests" : "Side Quest (Misi Sampingan)"}</span>
                     <span className="text-xs px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono font-bold">
                       {filteredSideQuests.length}
                     </span>
+                    {sideQuestGroups.length > 1 && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-white/45 font-bold">
+                        {sideQuestGroups.length} {language === "en" ? "Modules" : "Modul"}
+                      </span>
+                    )}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-white/40">
                     {t("member_tasks.side_desc") || "Misi sampingan dan tantangan mingguan untuk mendongkrak perolehan XP."}
                   </p>
                 </div>
               </div>
+
+              {sideQuestGroups.length > 1 && (
+                <button
+                  type="button"
+                  onClick={handleToggleAllSideGroups}
+                  className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white dark:bg-[#08120e] border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-white/60 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-500/30 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <ChevronsUpDown className="w-3.5 h-3.5" />
+                  <span>
+                    {allSideGroupsOpen
+                      ? (language === "en" ? "Collapse All" : "Lipat Semua")
+                      : (language === "en" ? "Expand All" : "Buka Semua")}
+                  </span>
+                </button>
+              )}
             </div>
 
-            {filteredSideQuests.length > 0 ? (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
-                {filteredSideQuests.map((tk, i) => (
-                  <QuestCard
-                    key={tk.id}
-                    task={tk}
-                    submission={subMap[tk.id]}
-                    isLocked={isTaskLocked(tk, submissions)}
-                    onOpen={setActive}
-                    index={i}
+            {sideQuestGroups.length > 0 ? (
+              <div className="space-y-3">
+                {sideQuestGroups.map((group) => (
+                  <SideQuestAccordionGroup
+                    key={group.key}
+                    group={group}
+                    isOpen={isGroupOpen(group.key)}
+                    onToggle={handleToggleGroup}
+                    subMap={subMap}
+                    submissions={submissions}
+                    isTaskLocked={isTaskLocked}
+                    onOpenTask={setActive}
+                    language={language}
                   />
                 ))}
               </div>

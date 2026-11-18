@@ -155,3 +155,203 @@ export function getStatus(taskId, submissions = []) {
   if (sub.status === "REJECTED") return "REJECTED";
   return "PENDING";
 }
+
+// ─── Module Grouping Helpers (Side Quest Accordion) ─────────────────────────
+export function extractModuleNumber(text) {
+  if (!text) return null;
+  const match = String(text).match(/\bmodul(?:e)?\s*(\d+)\b/i);
+  return match ? parseInt(match[1], 10) : null;
+}
+
+export function groupQuestsByModule(tasks = [], submissions = [], language = "id") {
+  const now = new Date();
+  const groupMap = new Map();
+  const moduleNumToKey = new Map();
+
+  // First pass: register explicit pptModule groups so text-inferred tasks merge cleanly
+  for (const tk of tasks) {
+    if (tk.pptModule?.id) {
+      const key = `module-${tk.pptModule.id}`;
+      if (!groupMap.has(key)) {
+        const modNum = extractModuleNumber(tk.pptModule.title);
+        groupMap.set(key, {
+          key,
+          title: tk.pptModule.title,
+          phaseName: tk.pptModule.phase?.name || null,
+          phaseOrder: tk.pptModule.phase?.order ?? 999,
+          moduleId: tk.pptModule.id,
+          moduleNumber: modNum,
+          isGeneral: false,
+          tasks: [],
+          total: 0,
+          approved: 0,
+          pending: 0,
+          rejected: 0,
+          notStarted: 0,
+          closedOverdue: 0,
+          hasActiveUpcoming: false,
+          totalXp: 0,
+          earliestDeadline: null,
+        });
+        if (modNum !== null && !moduleNumToKey.has(modNum)) {
+          moduleNumToKey.set(modNum, key);
+        }
+      }
+    }
+  }
+
+  // Second pass: assign every task to its module group
+  for (const tk of tasks) {
+    let key;
+    if (tk.pptModule?.id) {
+      key = `module-${tk.pptModule.id}`;
+    } else {
+      const combinedText = `${tk.title || ""} ${stripHtml(tk.introduction || "")} ${stripHtml(tk.instructions || "")}`;
+      const inferredNum = extractModuleNumber(combinedText);
+      if (inferredNum !== null) {
+        if (moduleNumToKey.has(inferredNum)) {
+          key = moduleNumToKey.get(inferredNum);
+        } else {
+          key = `inferred-module-${inferredNum}`;
+          if (!groupMap.has(key)) {
+            groupMap.set(key, {
+              key,
+              title: language === "en" ? `Module ${inferredNum}` : `Modul ${inferredNum}`,
+              phaseName: null,
+              phaseOrder: 999,
+              moduleId: null,
+              moduleNumber: inferredNum,
+              isGeneral: false,
+              tasks: [],
+              total: 0,
+              approved: 0,
+              pending: 0,
+              rejected: 0,
+              notStarted: 0,
+              closedOverdue: 0,
+              hasActiveUpcoming: false,
+              totalXp: 0,
+              earliestDeadline: null,
+            });
+            moduleNumToKey.set(inferredNum, key);
+          }
+        }
+      } else {
+        key = "general";
+        if (!groupMap.has(key)) {
+          groupMap.set(key, {
+            key,
+            title: language === "en" ? "General & Other Quests" : "Quest Umum & Lainnya",
+            phaseName: null,
+            phaseOrder: 9999,
+            moduleId: null,
+            moduleNumber: null,
+            isGeneral: true,
+            tasks: [],
+            total: 0,
+            approved: 0,
+            pending: 0,
+            rejected: 0,
+            notStarted: 0,
+            closedOverdue: 0,
+            hasActiveUpcoming: false,
+            totalXp: 0,
+            earliestDeadline: null,
+          });
+        }
+      }
+    }
+
+    const group = groupMap.get(key);
+    group.tasks.push(tk);
+    group.total += 1;
+    group.totalXp += tk.rewardXp || 0;
+
+    const status = getStatus(tk.id, submissions);
+    const deadlineDate = tk.deadline ? new Date(tk.deadline) : null;
+    const isOverdue = deadlineDate ? deadlineDate < now : false;
+    const isClosedOverdue = tk.allowLateSubmission === false && isOverdue && status !== "APPROVED";
+
+    if (deadlineDate && (!group.earliestDeadline || deadlineDate < group.earliestDeadline)) {
+      group.earliestDeadline = deadlineDate;
+    }
+
+    if (status === "APPROVED") {
+      group.approved += 1;
+    } else if (status === "PENDING") {
+      group.pending += 1;
+    } else if (status === "REJECTED") {
+      group.rejected += 1;
+    } else {
+      group.notStarted += 1;
+    }
+
+    if (isClosedOverdue) {
+      group.closedOverdue += 1;
+    }
+
+    // Upcoming active task: not yet completed, not closed, and deadline still in future (or no deadline)
+    if (status !== "APPROVED" && !isClosedOverdue && !isOverdue) {
+      group.hasActiveUpcoming = true;
+    }
+  }
+
+  // Finalize derived flags and sort tasks inside each group
+  const groups = Array.from(groupMap.values()).map((g) => {
+    g.tasks.sort((a, b) => new Date(a.deadline) - new Date(b.deadline));
+    g.allCompleted = g.total > 0 && g.approved === g.total;
+    g.allEnded = g.total > 0 && g.approved + g.closedOverdue === g.total;
+    return g;
+  });
+
+  // Sort groups in curriculum order (non-general first, then phaseOrder, moduleNumber, moduleId, deadline)
+  groups.sort((a, b) => {
+    if (a.isGeneral !== b.isGeneral) return a.isGeneral ? 1 : -1;
+    if (a.phaseOrder !== b.phaseOrder) return a.phaseOrder - b.phaseOrder;
+    const numA = a.moduleNumber ?? 9999;
+    const numB = b.moduleNumber ?? 9999;
+    if (numA !== numB) return numA - numB;
+    const idA = a.moduleId ?? 999999;
+    const idB = b.moduleId ?? 999999;
+    if (idA !== idB) return idA - idB;
+    const dlA = a.earliestDeadline ? a.earliestDeadline.getTime() : Number.MAX_SAFE_INTEGER;
+    const dlB = b.earliestDeadline ? b.earliestDeadline.getTime() : Number.MAX_SAFE_INTEGER;
+    return dlA - dlB;
+  });
+
+  return groups;
+}
+
+export function computeInitialExpandedGroups(groups = []) {
+  const map = {};
+  if (groups.length === 0) return map;
+
+  // If there is only 1 group, keep it expanded
+  if (groups.length === 1) {
+    map[groups[0].key] = true;
+    return map;
+  }
+
+  // Priority 1: auto-expand groups with active upcoming quests; collapse older/completed ones
+  const activeUpcomingGroups = groups.filter((g) => g.hasActiveUpcoming);
+  if (activeUpcomingGroups.length > 0) {
+    for (const g of groups) {
+      map[g.key] = g.hasActiveUpcoming;
+    }
+    return map;
+  }
+
+  // Priority 2: no upcoming deadlines -> auto-expand only the latest incomplete module
+  let latestOpenKey = null;
+  for (let i = groups.length - 1; i >= 0; i--) {
+    if (!groups[i].allCompleted) {
+      latestOpenKey = groups[i].key;
+      break;
+    }
+  }
+
+  for (const g of groups) {
+    map[g.key] = g.key === latestOpenKey;
+  }
+  return map;
+}

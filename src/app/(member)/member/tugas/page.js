@@ -38,7 +38,12 @@ export default async function MemberTugasPage({ searchParams }) {
         columns: { id: true, title: true, rewardXp: true }
       },
       pptModule: {
-        columns: { id: true, title: true, coverImageUrl: true, description: true }
+        columns: { id: true, title: true, coverImageUrl: true, description: true, createdAt: true },
+        with: {
+          phase: {
+            columns: { id: true, name: true, order: true }
+          }
+        }
       }
     }
   });
