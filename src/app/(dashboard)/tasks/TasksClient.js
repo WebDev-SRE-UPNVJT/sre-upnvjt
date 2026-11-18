@@ -17,6 +17,7 @@ import { calculateSpeedBonusXp } from "@/lib/xpUtils";
 import DateTimePicker24 from "@/components/ui/DateTimePicker24";
 import TinyMCEEditor from "@/components/editor/TinyMCEEditor";
 import { formatJakartaISO, formatJakartaDisplay, parseJakartaDate } from "@/lib/dateUtils";
+import { getTaskPublishState } from "@/lib/publishUtils";
 
 const EMPTY_TASK = {
   title: "",
@@ -26,6 +27,8 @@ const EMPTY_TASK = {
   rewardXp: "30",
   category: "MAIN",
   isRequired: true,
+  isScheduled: false,
+  publishedAt: "",
   deadline: "",
   folderId: "",
   createSpreadsheet: true,
@@ -189,6 +192,8 @@ export default function TasksClient({ initialTasks, initialSubmissions, availabl
   const handleOpenTaskModal = (tk = null) => {
     if (tk) {
       const localISOTime = formatJakartaISO(tk.deadline);
+      const isScheduledTask = getTaskPublishState(tk) === "SCHEDULED";
+      const localPublishedAt = tk.publishedAt ? formatJakartaISO(tk.publishedAt) : "";
       
       setTaskForm({
         title: tk.title,
@@ -198,6 +203,8 @@ export default function TasksClient({ initialTasks, initialSubmissions, availabl
         rewardXp: tk.rewardXp?.toString() || "30",
         category: tk.category || "MAIN",
         isRequired: tk.isRequired ?? true,
+        isScheduled: isScheduledTask,
+        publishedAt: isScheduledTask ? localPublishedAt : "",
         deadline: localISOTime,
         folderId: tk.folderId || "",
         spreadsheetId: tk.spreadsheetId || "",
@@ -229,6 +236,18 @@ export default function TasksClient({ initialTasks, initialSubmissions, availabl
 
   const handleSaveTask = async (e) => {
     e.preventDefault();
+    if (taskForm.isScheduled && !taskForm.publishedAt) {
+      notify("error", "Pilih tanggal & jam jadwal rilis ke member terlebih dahulu.");
+      return;
+    }
+    if (taskForm.isScheduled && taskForm.publishedAt && taskForm.deadline) {
+      const pubDate = parseJakartaDate(taskForm.publishedAt);
+      const dlDate = parseJakartaDate(taskForm.deadline);
+      if (pubDate && dlDate && pubDate >= dlDate) {
+        notify("error", "Jadwal rilis ke member harus lebih awal dari tenggat waktu (deadline).");
+        return;
+      }
+    }
     setIsLoading(true);
     const isEditing = Boolean(targetTask?.id);
 
@@ -247,6 +266,7 @@ export default function TasksClient({ initialTasks, initialSubmissions, availabl
           rewardXp: parseInt(taskForm.rewardXp),
           category: taskForm.category || "MAIN",
           isRequired: Boolean(taskForm.isRequired),
+          publishedAt: taskForm.isScheduled && taskForm.publishedAt ? taskForm.publishedAt : null,
           deadline: taskForm.deadline,
           folderId: taskForm.folderId ? taskForm.folderId.trim() : null,
           createSpreadsheet: Boolean(taskForm.createSpreadsheet),
@@ -924,8 +944,15 @@ export default function TasksClient({ initialTasks, initialSubmissions, availabl
                       <td className="px-6 py-4 text-sm text-gray-500 dark:text-white/60">
                         {(() => {
                           const isOverdue = tk.deadline && new Date(tk.deadline) < new Date();
+                          const isScheduled = getTaskPublishState(tk) === "SCHEDULED";
                           return (
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-col items-start gap-1.5">
+                              {isScheduled && tk.publishedAt && (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+                                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Rilis: {formatJakartaDisplay(tk.publishedAt)} WIB</span>
+                                </span>
+                              )}
                               <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${
                                 isOverdue 
                                   ? "bg-red-500/10 text-red-500 border border-red-500/20" 
@@ -1093,7 +1120,13 @@ export default function TasksClient({ initialTasks, initialSubmissions, availabl
                             <Award className="w-3.5 h-3.5" /> +{tk.rewardXp} XP
                           </span>
                         </div>
-                        <div className="flex items-center gap-4 mt-1 text-xs text-gray-500 dark:text-white/50">
+                        <div className="flex items-center gap-3 flex-wrap mt-1 text-xs text-gray-500 dark:text-white/50">
+                          {getTaskPublishState(tk) === "SCHEDULED" && tk.publishedAt && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold">
+                              <Clock className="w-3 h-3" />
+                              Rilis: {formatJakartaDisplay(tk.publishedAt)} WIB
+                            </span>
+                          )}
                           <span className="flex items-center gap-1">
                             <Calendar className="w-3.5 h-3.5 text-primary" />
                             Tenggat: {formatJakartaDisplay(tk.deadline)} WIB
@@ -1488,6 +1521,66 @@ export default function TasksClient({ initialTasks, initialSubmissions, availabl
                         onChange={e => setTaskForm(p => ({ ...p, rewardXp: e.target.value }))}
                         className={inputCls} />
                     </InputField>
+                  </div>
+
+                  {/* Scheduled Release to Member Role */}
+                  <div className="p-4 rounded-2xl border bg-amber-500/[0.04] dark:bg-amber-500/[0.06] border-amber-500/20 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="flex items-start gap-3">
+                        <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                          <Clock className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className="text-xs font-bold text-gray-900 dark:text-white">
+                            Jadwal Tampil di Portal Member
+                          </div>
+                          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 leading-relaxed">
+                            {taskForm.isScheduled
+                              ? "Terjadwal: Tugas tersembunyi dan otomatis muncul di role Member tepat pada tanggal & jam WIB yang dipilih."
+                              : "Tampil Langsung: Tugas langsung terlihat oleh role Member segera setelah disimpan."}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-[#08120e] border border-gray-200 dark:border-white/10 shrink-0 self-start sm:self-auto">
+                        <button
+                          type="button"
+                          onClick={() => setTaskForm(p => ({ ...p, isScheduled: false, publishedAt: "" }))}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            !taskForm.isScheduled
+                              ? "bg-primary/15 text-primary shadow-sm"
+                              : "text-gray-500 dark:text-white/50 hover:text-gray-800 dark:hover:text-white"
+                          }`}
+                        >
+                          Langsung
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTaskForm(p => ({ ...p, isScheduled: true }))}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            taskForm.isScheduled
+                              ? "bg-amber-500/20 text-amber-700 dark:text-amber-300 shadow-sm"
+                              : "text-gray-500 dark:text-white/50 hover:text-gray-800 dark:hover:text-white"
+                          }`}
+                        >
+                          Jadwalkan
+                        </button>
+                      </div>
+                    </div>
+
+                    {taskForm.isScheduled && (
+                      <div className="pt-2.5 border-t border-amber-500/15">
+                        <label className="block text-[11px] font-bold tracking-wider text-amber-700 dark:text-amber-400 uppercase mb-2">
+                          Mulai Tampil ke Member Pada (24 Jam WIB • Jakarta) *
+                        </label>
+                        <DateTimePicker24
+                          required
+                          value={taskForm.publishedAt}
+                          onChange={e => setTaskForm(p => ({ ...p, publishedAt: e.target.value }))}
+                          placeholder="Pilih Tanggal & Jam Rilis ke Member..."
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {/* Speed Bonus & Late Submission Settings Grid */}
@@ -1999,7 +2092,7 @@ export default function TasksClient({ initialTasks, initialSubmissions, availabl
                   const isSpeedBonusEnabled = parseBool(targetTaskObj?.enableSpeedBonus, true);
                   const speedBonusXp = isSpeedBonusEnabled
                     ? calculateSpeedBonusXp(
-                        targetTaskObj?.createdAt,
+                        targetTaskObj?.publishedAt || targetTaskObj?.createdAt,
                         targetTaskObj?.deadline,
                         targetSubmission.submittedAt
                       )

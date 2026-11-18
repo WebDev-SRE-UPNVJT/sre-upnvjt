@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { task, taskSubmission } from "@/db/schema";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, or, isNull, lte } from "drizzle-orm";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]/route";
 import { parseJakartaDate } from "@/lib/dateUtils";
+import { hasAccess } from "@/lib/permissions";
 
 function parseBool(val, defaultVal = true) {
   if (val === undefined || val === null) return defaultVal;
@@ -20,7 +21,16 @@ function parseBool(val, defaultVal = true) {
 
 export async function GET() {
   try {
+    const session = await getServerSession(authOptions);
+    const canManageTasks = session?.user && (
+      hasAccess(session.user, "tasks", "read") ||
+      hasAccess(session.user, "tasks", "update")
+    );
+
     const rawTasks = await db.query.task.findMany({
+      where: canManageTasks
+        ? undefined
+        : or(isNull(task.publishedAt), lte(task.publishedAt, new Date())),
       orderBy: [asc(task.deadline)],
       with: {
         submissions: {
@@ -50,6 +60,7 @@ export async function GET() {
       rewardXp: t.rewardXp,
       category: t.category || "MAIN",
       isRequired: parseBool(t.isRequired, true),
+      publishedAt: t.publishedAt,
       deadline: t.deadline,
       folderId: t.folderId,
       spreadsheetId: t.spreadsheetId,
@@ -96,6 +107,7 @@ export async function POST(req) {
       rewardXp,
       category,
       isRequired,
+      publishedAt,
       deadline,
       folderId,
       submissionType,
@@ -114,6 +126,15 @@ export async function POST(req) {
 
     if (!title || !deadline || (!instructions && !introduction && !submissionGuidelines)) {
       return NextResponse.json({ error: "Judul, rincian instruksi/tugas, dan tenggat waktu wajib diisi" }, { status: 400 });
+    }
+
+    const parsedDeadline = parseJakartaDate(deadline);
+    const parsedPublishedAt = publishedAt ? parseJakartaDate(publishedAt) : null;
+    if (parsedPublishedAt && parsedDeadline && parsedPublishedAt >= parsedDeadline) {
+      return NextResponse.json(
+        { error: "Jadwal rilis ke member harus lebih awal dari tenggat waktu (deadline)." },
+        { status: 400 }
+      );
     }
 
     let spreadsheetId = body.spreadsheetId || null;
@@ -163,7 +184,8 @@ export async function POST(req) {
       ttsScoringMode: ttsScoringMode ? String(ttsScoringMode).toUpperCase() : "COMPLETION",
       formScoringMode: formScoringMode ? String(formScoringMode).toUpperCase() : "COMPLETION",
       prerequisiteTaskId: (category === "SIDE" && prerequisiteTaskId) ? parseInt(prerequisiteTaskId) : null,
-      deadline: parseJakartaDate(deadline),
+      publishedAt: parsedPublishedAt,
+      deadline: parsedDeadline,
       enableSpeedBonus: parseBool(enableSpeedBonus, true),
       allowLateSubmission: parseBool(allowLateSubmission, true),
       folderId: folderId ? String(folderId).trim() : null,

@@ -5,9 +5,13 @@ import { eq, asc } from "drizzle-orm";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { getServerSession } from "next-auth/next";
 import { generateModuleSlug } from "@/app/actions/pptActions";
+import { parseJakartaDate } from "@/lib/dateUtils";
+import { isPptModuleLive } from "@/lib/publishUtils";
+import { hasAccess } from "@/lib/permissions";
 
 export async function GET(req, { params }) {
   try {
+    const session = await getServerSession(authOptions);
     const resolvedParams = await params;
     const identifier = resolvedParams.id;
     const isNum = !isNaN(Number(identifier));
@@ -29,6 +33,15 @@ export async function GET(req, { params }) {
     }
 
     if (!mod) return NextResponse.json({ error: "Module not found" }, { status: 404 });
+
+    const canManagePpt = session?.user && (
+      hasAccess(session.user, "ppt", "read") ||
+      hasAccess(session.user, "ppt", "update")
+    );
+    if (!canManagePpt && !isPptModuleLive(mod)) {
+      return NextResponse.json({ error: "Module not found" }, { status: 404 });
+    }
+
     return NextResponse.json(mod);
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -45,7 +58,7 @@ export async function PUT(req, { params }) {
     const resolvedParams = await params;
     const id = parseInt(resolvedParams.id);
     const body = await req.json();
-    const { title, description, notes, coverImageUrl, isPublished } = body;
+    const { title, description, notes, coverImageUrl, isPublished, publishedAt } = body;
 
     if (!title) {
       return NextResponse.json({ error: "Judul modul wajib diisi" }, { status: 400 });
@@ -57,6 +70,8 @@ export async function PUT(req, { params }) {
       slug = await generateModuleSlug(title, id);
     }
 
+    const parsedPublishedAt = Boolean(isPublished) && publishedAt ? parseJakartaDate(publishedAt) : null;
+
     const [updated] = await db.update(pptModule)
       .set({
         title,
@@ -65,6 +80,7 @@ export async function PUT(req, { params }) {
         notes: notes || null,
         coverImageUrl: coverImageUrl || null,
         isPublished: Boolean(isPublished),
+        publishedAt: parsedPublishedAt,
         updatedAt: new Date(),
       })
       .where(eq(pptModule.id, id))

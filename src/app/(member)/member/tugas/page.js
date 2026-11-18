@@ -4,7 +4,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { task, taskSubmission } from "@/db/schema";
-import { eq, asc } from "drizzle-orm";
+import { eq, asc, or, isNull, lte } from "drizzle-orm";
 import TugasClient from "./TugasClient";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +26,7 @@ export default async function MemberTugasPage({ searchParams }) {
 
   // Fetch all tasks with prerequisite relations
   const tasks = await db.query.task.findMany({
+    where: or(isNull(task.publishedAt), lte(task.publishedAt, new Date())),
     orderBy: [asc(task.deadline)],
     with: {
       formTemplate: {

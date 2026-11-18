@@ -1,7 +1,8 @@
 import React from "react";
 import MateriDetailClient from "./MateriDetailClient";
 import { db } from "@/lib/db";
-import { eq, asc, and } from "drizzle-orm";
+import { eq, asc, and, or, isNull, lte } from "drizzle-orm";
+import { isPptModuleLive } from "@/lib/publishUtils";
 import { pptModule, pptSlide, task, taskSubmission, pptModuleProgress } from "@/db/schema";
 import { redirect, notFound } from "next/navigation";
 import { getServerSession } from "next-auth/next";
@@ -39,7 +40,7 @@ export default async function MateriDetailPage({ params }) {
     });
   }
 
-  if (!moduleData) {
+  if (!moduleData || !isPptModuleLive(moduleData)) {
     redirect("/member/materi");
   }
 
@@ -53,7 +54,10 @@ export default async function MateriDetailPage({ params }) {
 
   // Fetch linked tasks for this module (Main Quest & Side Quest)
   const linkedTasks = await db.query.task.findMany({
-    where: eq(task.pptModuleId, moduleId),
+    where: and(
+      eq(task.pptModuleId, moduleId),
+      or(isNull(task.publishedAt), lte(task.publishedAt, new Date()))
+    ),
     orderBy: [asc(task.deadline)],
     with: {
       prerequisiteTask: {

@@ -3,7 +3,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { memberProfile, xpTransaction, taskSubmission, task, pptModule, pptModuleProgress, quizSubmission } from "@/db/schema";
-import { eq, desc, and, or } from "drizzle-orm";
+import { eq, desc, and, or, isNull, lte } from "drizzle-orm";
 import AchievementClient from "./AchievementClient";
 
 export const dynamic = "force-dynamic";
@@ -45,10 +45,14 @@ export default async function AchievementPage() {
         with: { module: { columns: { id: true, title: true, isPublished: true } } },
       }),
       db.query.pptModule.findMany({
-        where: eq(pptModule.isPublished, true),
+        where: and(
+          eq(pptModule.isPublished, true),
+          or(isNull(pptModule.publishedAt), lte(pptModule.publishedAt, new Date()))
+        ),
         columns: { id: true, title: true },
       }),
       db.query.task.findMany({
+        where: or(isNull(task.publishedAt), lte(task.publishedAt, new Date())),
         columns: { id: true, title: true, category: true, isRequired: true },
       }),
       db.query.quizSubmission.findMany({

@@ -4,6 +4,7 @@ import { memberProfile, xpTransaction, pptModule } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import { isPptModuleLive } from "@/lib/publishUtils";
 
 export async function POST(req, { params }) {
   try {
@@ -26,6 +27,10 @@ export async function POST(req, { params }) {
 
     if (!moduleData) {
       return NextResponse.json({ error: "Modul tidak ditemukan" }, { status: 404 });
+    }
+
+    if (!isPptModuleLive(moduleData)) {
+      return NextResponse.json({ error: "Modul ini belum dipublikasikan." }, { status: 403 });
     }
 
     // Check if user already got XP for this module

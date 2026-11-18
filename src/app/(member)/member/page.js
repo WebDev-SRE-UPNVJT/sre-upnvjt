@@ -18,7 +18,7 @@ import {
   department,
   division,
 } from "@/db/schema";
-import { eq, desc, asc, and, sql } from "drizzle-orm";
+import { eq, desc, asc, and, or, isNull, lte, sql } from "drizzle-orm";
 import MemberDashboardClient from "./MemberDashboardClient";
 
 export const dynamic = "force-dynamic";
@@ -75,6 +75,7 @@ export default async function MemberDashboardPage() {
         )
       ),
     db.query.task.findMany({
+      where: or(isNull(task.publishedAt), lte(task.publishedAt, new Date())),
       orderBy: [asc(task.deadline)],
       columns: {
         id: true,
@@ -115,7 +116,12 @@ export default async function MemberDashboardPage() {
       })
       .from(pptModule)
       .leftJoin(pptSlide, eq(pptSlide.moduleId, pptModule.id))
-      .where(eq(pptModule.isPublished, true))
+      .where(
+        and(
+          eq(pptModule.isPublished, true),
+          or(isNull(pptModule.publishedAt), lte(pptModule.publishedAt, new Date()))
+        )
+      )
       .groupBy(pptModule.id)
       .orderBy(asc(pptModule.createdAt)),
     db.query.pptModuleProgress.findMany({

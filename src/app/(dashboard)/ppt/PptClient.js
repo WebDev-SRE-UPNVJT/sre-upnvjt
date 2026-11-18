@@ -6,7 +6,7 @@ import {
   Plus, Edit2, Trash2, X, Search, CheckCircle2, XCircle,
   AlertTriangle, Presentation, UploadCloud, ChevronLeft,
   ChevronUp, ChevronDown, Eye, EyeOff, Layers, ExternalLink,
-  GripVertical, FileSliders, FileText
+  GripVertical, FileSliders, FileText, Clock, Calendar
 } from "lucide-react";
 import { convertPdfToWebPFiles } from "./pdfToWebp";
 import CachedImage from "./CachedImage";
@@ -21,9 +21,21 @@ import { hasAccess } from "@/lib/permissions";
 import { resolveImageUrl } from "@/lib/imageUrl";
 import { compressImageToWebP } from "@/lib/imageCompressor";
 import TinyMCEEditor from "@/components/editor/TinyMCEEditor";
+import DateTimePicker24 from "@/components/ui/DateTimePicker24";
+import { formatJakartaISO, formatJakartaDisplay } from "@/lib/dateUtils";
+import { getPptPublishState } from "@/lib/publishUtils";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const EMPTY_MODULE = { title: "", description: "", notes: "", coverImageUrl: "", isPublished: false, phaseId: "" };
+const EMPTY_MODULE = {
+  title: "",
+  description: "",
+  notes: "",
+  coverImageUrl: "",
+  isPublished: false,
+  publishMode: "DRAFT",
+  publishedAt: "",
+  phaseId: "",
+};
 const EMPTY_SLIDE  = { title: "", fileUrl: "" };
 const EMPTY_PHASE  = { name: "", description: "", order: 0 };
 
@@ -274,7 +286,17 @@ export default function PptClient({ initialModules, initialPhases = [], currentU
 
   // Module handlers
   const openModModal = (mod = null) => {
-    setModForm(mod ? { ...mod, phaseId: mod.phaseId ? String(mod.phaseId) : "" } : { ...EMPTY_MODULE });
+    if (mod) {
+      const pubState = getPptPublishState(mod);
+      setModForm({
+        ...mod,
+        phaseId: mod.phaseId ? String(mod.phaseId) : "",
+        publishMode: pubState,
+        publishedAt: pubState === "SCHEDULED" && mod.publishedAt ? formatJakartaISO(mod.publishedAt) : "",
+      });
+    } else {
+      setModForm({ ...EMPTY_MODULE });
+    }
     setTargetMod(mod);
     setModModal(true);
   };
@@ -285,11 +307,20 @@ export default function PptClient({ initialModules, initialPhases = [], currentU
 
   const handleSaveModule = async (e) => {
     e.preventDefault();
+    if (modForm.publishMode === "SCHEDULED" && !modForm.publishedAt) {
+      notify("error", "Pilih tanggal dan jam jadwal publikasi terlebih dahulu.");
+      return;
+    }
     setIsLoading(true);
     const isEditing = Boolean(targetMod?.id);
+    const payload = {
+      ...modForm,
+      isPublished: modForm.publishMode !== "DRAFT",
+      publishedAt: modForm.publishMode === "SCHEDULED" ? modForm.publishedAt : null,
+    };
     const res = isEditing
-      ? await updatePptModule(targetMod.id, modForm)
-      : await createPptModule(modForm, user?.id);
+      ? await updatePptModule(targetMod.id, payload)
+      : await createPptModule(payload, user?.id);
 
     if (res.success) {
       const selectedPhase = phases.find(p => String(p.id) === String(res.module.phaseId));
@@ -471,17 +502,33 @@ export default function PptClient({ initialModules, initialPhases = [], currentU
         </div>
 
         {/* ── Slide count info ── */}
-        <div className="flex items-center gap-3 mb-6">
+        <div className="flex items-center flex-wrap gap-2.5 mb-6">
           <span className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-xs font-bold border border-primary/20">
             {slides.length} Slide
           </span>
-          <span className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
-            activeModule.isPublished
-              ? "bg-green-500/10 text-green-400 border-green-500/20"
-              : "bg-gray-500/10 text-gray-400 border-gray-500/20"
-          }`}>
-            {activeModule.isPublished ? "Published" : "Draft"}
-          </span>
+          {(() => {
+            const pubState = getPptPublishState(activeModule);
+            if (pubState === "SCHEDULED") {
+              return (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25">
+                  <Clock className="w-3.5 h-3.5" />
+                  Terjadwal: {formatJakartaDisplay(activeModule.publishedAt)} WIB
+                </span>
+              );
+            }
+            if (pubState === "PUBLISHED") {
+              return (
+                <span className="px-3 py-1.5 rounded-lg text-xs font-bold border bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20">
+                  Published
+                </span>
+              );
+            }
+            return (
+              <span className="px-3 py-1.5 rounded-lg text-xs font-bold border bg-gray-500/10 text-gray-500 dark:text-gray-400 border-gray-500/20">
+                Draft
+              </span>
+            );
+          })()}
         </div>
 
         {pdfProgress && (
@@ -881,13 +928,29 @@ export default function PptClient({ initialModules, initialPhases = [], currentU
                     <span className="px-2 py-0.5 rounded-md text-[9px] font-bold bg-black/40 text-white backdrop-blur-md border border-white/10">
                       {mod.slideCount ?? 0} slide
                     </span>
-                    <span className={`px-2 py-0.5 rounded-md text-[9px] font-bold border backdrop-blur-md ${
-                      mod.isPublished
-                        ? "bg-green-500/25 text-green-300 border-green-500/30"
-                        : "bg-black/40 text-white/60 border-white/10"
-                    }`}>
-                      {mod.isPublished ? "Published" : "Draft"}
-                    </span>
+                    {(() => {
+                      const pubState = getPptPublishState(mod);
+                      if (pubState === "SCHEDULED") {
+                        return (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9px] font-bold border backdrop-blur-md bg-amber-500/25 text-amber-200 border-amber-400/40">
+                            <Clock className="w-2.5 h-2.5" />
+                            Terjadwal
+                          </span>
+                        );
+                      }
+                      if (pubState === "PUBLISHED") {
+                        return (
+                          <span className="px-2 py-0.5 rounded-md text-[9px] font-bold border backdrop-blur-md bg-green-500/25 text-green-300 border-green-500/30">
+                            Published
+                          </span>
+                        );
+                      }
+                      return (
+                        <span className="px-2 py-0.5 rounded-md text-[9px] font-bold border backdrop-blur-md bg-black/40 text-white/60 border-white/10">
+                          Draft
+                        </span>
+                      );
+                    })()}
                   </div>
                 </div>
               </button>
@@ -896,6 +959,12 @@ export default function PptClient({ initialModules, initialPhases = [], currentU
                 <h3 className="text-[15px] font-bold text-gray-900 dark:text-white mb-1 group-hover:text-primary transition-colors leading-snug">
                   {mod.title}
                 </h3>
+                {getPptPublishState(mod) === "SCHEDULED" && mod.publishedAt && (
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-lg mb-2 w-fit">
+                    <Calendar className="w-3 h-3 shrink-0" />
+                    <span>Rilis: {formatJakartaDisplay(mod.publishedAt)} WIB</span>
+                  </div>
+                )}
                 {mod.description && (
                   <p className="text-[12px] text-gray-500 dark:text-white/40 line-clamp-2 mb-4 flex-1">
                     {mod.description}
@@ -1076,19 +1145,70 @@ function ModuleModal({ open, onClose, form, setForm, onSubmit, isEditing, isLoad
                   </div>
                 </InputField>
 
-                {/* Published toggle */}
-                <div className="flex items-center justify-between p-4 bg-white dark:bg-white/5 shadow-sm dark:shadow-none border border-gray-200 dark:border-white/10 rounded-xl">
+                {/* Status Publikasi (Draft / Publish Sekarang / Terjadwal) */}
+                <div className="p-4 bg-white dark:bg-white/5 shadow-sm dark:shadow-none border border-gray-200 dark:border-white/10 rounded-xl space-y-3.5">
                   <div>
-                    <div className="text-gray-900 dark:text-white font-medium text-[14px]">Status Publikasi</div>
+                    <div className="text-gray-900 dark:text-white font-semibold text-[14px]">Status Publikasi</div>
                     <div className="text-gray-500 dark:text-white/40 text-[12px]">
-                      {form.isPublished ? "Dapat diakses anggota" : "Disimpan sebagai draft"}
+                      {form.publishMode === "PUBLISHED"
+                        ? "Langsung dapat diakses oleh seluruh anggota."
+                        : form.publishMode === "SCHEDULED"
+                        ? "Otomatis dipublikasikan ke anggota tepat pada tanggal & jam WIB yang ditentukan."
+                        : "Disimpan sebagai draft internal (belum tampil di portal anggota)."}
                     </div>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" className="sr-only peer" checked={form.isPublished}
-                      onChange={e => setForm(p => ({ ...p, isPublished: e.target.checked }))} />
-                    <div className="w-11 h-6 bg-gray-200 dark:bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary" />
-                  </label>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { key: "DRAFT", label: "Draft", icon: EyeOff },
+                      { key: "PUBLISHED", label: "Publish Sekarang", icon: Eye },
+                      { key: "SCHEDULED", label: "Jadwalkan", icon: Clock },
+                    ].map(({ key, label, icon: ModeIcon }) => {
+                      const active = form.publishMode === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() =>
+                            setForm((p) => ({
+                              ...p,
+                              publishMode: key,
+                              isPublished: key !== "DRAFT",
+                              publishedAt: key === "SCHEDULED" ? p.publishedAt : "",
+                            }))
+                          }
+                          className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                            active
+                              ? key === "SCHEDULED"
+                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40 shadow-sm"
+                                : key === "PUBLISHED"
+                                ? "bg-primary/15 text-primary border-primary/40 shadow-sm"
+                                : "bg-gray-200/80 dark:bg-white/15 text-gray-900 dark:text-white border-gray-300 dark:border-white/25 shadow-sm"
+                              : "bg-gray-50 dark:bg-white/[0.02] text-gray-500 dark:text-white/50 border-gray-200 dark:border-white/10 hover:text-gray-800 dark:hover:text-white"
+                          }`}
+                        >
+                          <ModeIcon className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {form.publishMode === "SCHEDULED" && (
+                    <div className="pt-2 border-t border-gray-200 dark:border-white/10">
+                      <label className="block text-[11px] font-bold tracking-wider text-amber-600 dark:text-amber-400 uppercase mb-2">
+                        Tanggal & Jam Publikasi Otomatis (24 Jam WIB • Jakarta) *
+                      </label>
+                      <DateTimePicker24
+                        required
+                        value={form.publishedAt || ""}
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, publishedAt: e.target.value }))
+                        }
+                        placeholder="Pilih tanggal & jam rilis (WIB)..."
+                      />
+                    </div>
+                  )}
                 </div>
               </form>
             </div>

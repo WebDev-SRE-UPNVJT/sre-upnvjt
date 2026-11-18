@@ -36,6 +36,7 @@ export async function PUT(req, { params }) {
       rewardXp,
       category,
       isRequired,
+      publishedAt,
       deadline,
       folderId,
       submissionType,
@@ -54,6 +55,15 @@ export async function PUT(req, { params }) {
 
     if (!title || !deadline || (!instructions && !introduction && !submissionGuidelines)) {
       return NextResponse.json({ error: "Judul, rincian instruksi/tugas, dan tenggat waktu wajib diisi" }, { status: 400 });
+    }
+
+    const parsedDeadline = parseJakartaDate(deadline);
+    const parsedPublishedAt = publishedAt ? parseJakartaDate(publishedAt) : null;
+    if (parsedPublishedAt && parsedDeadline && parsedPublishedAt >= parsedDeadline) {
+      return NextResponse.json(
+        { error: "Jadwal rilis ke member harus lebih awal dari tenggat waktu (deadline)." },
+        { status: 400 }
+      );
     }
 
     let spreadsheetId = body.spreadsheetId !== undefined ? body.spreadsheetId : undefined;
@@ -103,7 +113,8 @@ export async function PUT(req, { params }) {
       ttsScoringMode: ttsScoringMode ? String(ttsScoringMode).toUpperCase() : "COMPLETION",
       formScoringMode: formScoringMode ? String(formScoringMode).toUpperCase() : "COMPLETION",
       prerequisiteTaskId: (category === "SIDE" && prerequisiteTaskId) ? parseInt(prerequisiteTaskId) : null,
-      deadline: parseJakartaDate(deadline),
+      publishedAt: parsedPublishedAt,
+      deadline: parsedDeadline,
       enableSpeedBonus: parseBool(enableSpeedBonus, true),
       allowLateSubmission: parseBool(allowLateSubmission, true),
       folderId: folderId ? String(folderId).trim() : null,

@@ -4,7 +4,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { pptModule, pptSlide, pptPhase, pptModuleProgress } from "@/db/schema";
-import { eq, asc, count } from "drizzle-orm";
+import { eq, asc, count, and, or, isNull, lte } from "drizzle-orm";
 import MateriClient from "./MateriClient";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +42,12 @@ export default async function MemberMateriPage() {
     .from(pptModule)
     .leftJoin(pptSlide, eq(pptSlide.moduleId, pptModule.id))
     .leftJoin(pptPhase, eq(pptPhase.id, pptModule.phaseId))
-    .where(eq(pptModule.isPublished, true))
+    .where(
+      and(
+        eq(pptModule.isPublished, true),
+        or(isNull(pptModule.publishedAt), lte(pptModule.publishedAt, new Date()))
+      )
+    )
     .groupBy(pptModule.id, pptPhase.id)
     .orderBy(pptModule.createdAt);
 
@@ -63,7 +68,7 @@ export default async function MemberMateriPage() {
         currentSlideIdx: p.currentSlideIdx,
         maxSlideIdx: p.maxSlideIdx,
         isCompleted: p.isCompleted,
-        lastAccessed: p.lastAccessedAt ? new Date(p.lastAccessedAt).getTime() : Date.now(),
+        lastAccessed: p.lastAccessedAt ? new Date(p.lastAccessedAt).getTime() : 0,
       };
     }
   }

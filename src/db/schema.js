@@ -153,6 +153,7 @@ export const task = pgTable('task', {
   allowMultipleFiles: boolean('allowMultipleFiles').default(false),
   submissionType: varchar('submissionType', { length: 50 }).default('FILE'), // 'FILE' | 'LINK' | 'TTS' | 'FORM' | 'BOTH'
   prerequisiteTaskId: integer('prerequisiteTaskId').references(() => task.id, { onDelete: 'set null' }),
+  publishedAt: timestamp('publishedAt', { mode: 'date' }),
   deadline: timestamp('deadline', { mode: 'date' }).notNull(),
   enableSpeedBonus: boolean('enableSpeedBonus').default(true).notNull(),
   allowLateSubmission: boolean('allowLateSubmission').default(true).notNull(),
@@ -448,6 +449,7 @@ export const pptModule = pgTable('pptModule', {
   notes: text('notes'),
   coverImageUrl: varchar('coverImageUrl', { length: 1000 }),
   isPublished: boolean('isPublished').default(false).notNull(),
+  publishedAt: timestamp('publishedAt', { mode: 'date' }),
   createdById: integer('createdById').references(() => user.id, { onDelete: 'cascade' }).notNull(),
   createdAt: timestamp('createdAt', { mode: 'date' }).$defaultFn(() => new Date()),
   updatedAt: timestamp('updatedAt', { mode: 'date' }).$defaultFn(() => new Date()),

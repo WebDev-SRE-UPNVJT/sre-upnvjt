@@ -9,6 +9,7 @@ import { google } from "googleapis";
 import { Readable } from "stream";
 import { calculateSpeedBonusXp } from "@/lib/xpUtils";
 import { calculateLevel } from "@/lib/leveling";
+import { isTaskLive } from "@/lib/publishUtils";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120; // 2 minutes timeout for large file uploads to Google Drive
@@ -153,7 +154,7 @@ export async function PUT(req, { params }) {
     let speedBonusXp = 0;
     if (isSpeedBonusEnabled && (submission.task?.rewardXp || 0) > 0) {
       speedBonusXp = calculateSpeedBonusXp(
-        submission.task?.createdAt,
+        submission.task?.publishedAt || submission.task?.createdAt,
         submission.task?.deadline,
         submission.submittedAt
       );
@@ -311,6 +312,13 @@ export async function POST(req, { params }) {
 
     if (!taskData) {
       return NextResponse.json({ error: "Tugas tidak ditemukan" }, { status: 404 });
+    }
+
+    if (!isTaskLive(taskData)) {
+      return NextResponse.json(
+        { error: "Tugas ini belum dibuka untuk anggota. Tunggu hingga jadwal rilis." },
+        { status: 403 }
+      );
     }
 
     // Validasi Tenggat Waktu jika pengumpulan terlambat tidak diizinkan

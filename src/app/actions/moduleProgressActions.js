@@ -10,7 +10,7 @@ import {
   mentorGroup,
   mentorGroupMember,
 } from "@/db/schema";
-import { desc, asc, eq, and, inArray, or } from "drizzle-orm";
+import { desc, asc, eq, and, inArray, or, isNull, lte } from "drizzle-orm";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/authOptions";
 import { hasAccess } from "@/lib/permissions";
@@ -44,7 +44,10 @@ export async function getModuleProgressMonitoringData() {
 
     // 1. Fetch all Published Modules with Slides and Phase
     const allModules = await db.query.pptModule.findMany({
-      where: eq(pptModule.isPublished, true),
+      where: and(
+        eq(pptModule.isPublished, true),
+        or(isNull(pptModule.publishedAt), lte(pptModule.publishedAt, new Date()))
+      ),
       orderBy: [asc(pptModule.phaseId), asc(pptModule.createdAt)],
       with: {
         phase: true,

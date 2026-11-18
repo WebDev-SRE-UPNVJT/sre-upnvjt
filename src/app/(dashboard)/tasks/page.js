@@ -65,6 +65,7 @@ export default async function TasksAdminPage() {
     rewardXp: t.rewardXp,
     category: t.category || "MAIN",
     isRequired: parseBool(t.isRequired, true),
+    publishedAt: t.publishedAt,
     deadline: t.deadline,
     folderId: t.folderId,
     spreadsheetId: t.spreadsheetId,

@@ -6,6 +6,7 @@ import { desc, asc, eq, and, count } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import { parseJakartaDate } from "@/lib/dateUtils";
 
 // ─── Phase Actions ────────────────────────────────────────────────────────────
 export async function getPptPhases() {
@@ -112,6 +113,7 @@ export async function getPptModules() {
         notes: pptModule.notes,
         coverImageUrl: pptModule.coverImageUrl,
         isPublished: pptModule.isPublished,
+        publishedAt: pptModule.publishedAt,
         createdById: pptModule.createdById,
         createdAt: pptModule.createdAt,
         updatedAt: pptModule.updatedAt,
@@ -164,9 +166,10 @@ export async function getPptModule(identifier) {
 
 export async function createPptModule(data, createdById) {
   try {
-    const { title, description, notes, coverImageUrl, isPublished, phaseId } = data;
+    const { title, description, notes, coverImageUrl, isPublished, publishedAt, phaseId } = data;
     const parsedPhaseId = phaseId ? parseInt(phaseId) : null;
     const slug = await generateModuleSlug(title);
+    const parsedPublishedAt = Boolean(isPublished) && publishedAt ? parseJakartaDate(publishedAt) : null;
 
     const [result] = await db.insert(pptModule).values({
       title,
@@ -175,11 +178,13 @@ export async function createPptModule(data, createdById) {
       notes: notes || null,
       coverImageUrl: coverImageUrl || null,
       isPublished: Boolean(isPublished),
+      publishedAt: parsedPublishedAt,
       phaseId: parsedPhaseId,
       createdById,
     }).returning();
     revalidatePath("/ppt");
     revalidatePath("/member/materi");
+    revalidatePath("/member");
     return { success: true, module: { ...result, slideCount: 0 } };
   } catch (error) {
     console.error("Error creating PPT module:", error);
@@ -189,7 +194,7 @@ export async function createPptModule(data, createdById) {
 
 export async function updatePptModule(id, data) {
   try {
-    const { title, description, notes, coverImageUrl, isPublished, phaseId } = data;
+    const { title, description, notes, coverImageUrl, isPublished, publishedAt, phaseId } = data;
     const existing = await db.query.pptModule.findFirst({ where: eq(pptModule.id, id) });
     if (coverImageUrl !== undefined && existing?.coverImageUrl && existing.coverImageUrl !== coverImageUrl) {
       try {
@@ -201,6 +206,7 @@ export async function updatePptModule(id, data) {
     }
 
     const parsedPhaseId = phaseId !== undefined ? (phaseId ? parseInt(phaseId) : null) : undefined;
+    const parsedPublishedAt = Boolean(isPublished) && publishedAt ? parseJakartaDate(publishedAt) : null;
 
     let slug = existing?.slug;
     if (!slug || (title && title !== existing?.title)) {
@@ -215,6 +221,7 @@ export async function updatePptModule(id, data) {
         notes: notes || null,
         coverImageUrl: coverImageUrl || null,
         isPublished: Boolean(isPublished),
+        publishedAt: parsedPublishedAt,
         ...(parsedPhaseId !== undefined ? { phaseId: parsedPhaseId } : {}),
         updatedAt: new Date(),
       })
@@ -222,6 +229,7 @@ export async function updatePptModule(id, data) {
       .returning();
     revalidatePath("/ppt");
     revalidatePath("/member/materi");
+    revalidatePath("/member");
     return { success: true, module: result };
   } catch (error) {
     console.error("Error updating PPT module:", error);
