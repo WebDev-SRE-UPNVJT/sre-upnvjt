@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { formTemplate, formSubmission, task, taskSubmission, user, memberProfile, xpTransaction } from '@/db/schema';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, count } from 'drizzle-orm';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import { appendFormResponseToSheet, appendOrUpdateTaskSubmissionToSheet } from '@/lib/googleSheets';
 import { calculateSpeedBonusXp } from '@/lib/xpUtils';
+import { getFormAvailability } from '@/lib/publishUtils';
 
 export async function POST(req, { params }) {
   try {
@@ -29,10 +30,24 @@ export async function POST(req, { params }) {
 
     const formId = form.id;
 
-    if (!form.isPublished) {
-      return NextResponse.json({
-        error: 'Formulir ini saat ini sedang tidak menerima tanggapan (Draft/Tutup).',
-      }, { status: 403 });
+    let currentSubmissionCount = 0;
+    if (form.maxResponses && Number(form.maxResponses) > 0) {
+      const [cnt] = await db
+        .select({ total: count(formSubmission.id) })
+        .from(formSubmission)
+        .where(eq(formSubmission.formTemplateId, formId));
+      currentSubmissionCount = Number(cnt?.total || 0);
+    }
+
+    const availability = getFormAvailability(form, currentSubmissionCount);
+    if (!availability.canSubmit) {
+      return NextResponse.json(
+        {
+          error: availability.reason,
+          availabilityState: availability.state,
+        },
+        { status: 403 }
+      );
     }
 
     // Cek session jika responden sedang login (hanya jalankan jika cookie auth ada)

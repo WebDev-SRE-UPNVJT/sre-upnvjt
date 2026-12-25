@@ -6,6 +6,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import { createFormSpreadsheet, createFormDriveFolder, syncFormSpreadsheetHeaders } from '@/lib/googleSheets';
 import { clampMaxUploadMb } from '@/lib/fileValidation';
+import { parseJakartaDate } from '@/lib/dateUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,9 +80,32 @@ export async function PUT(req, { params }) {
       collectUserData,
       isQuiz,
       limitOneResponse,
+      openAt,
+      closeAt,
+      maxResponses,
       createSpreadsheet,
       successMessage,
     } = body;
+
+    const parsedOpenAt = openAt !== undefined ? (openAt ? parseJakartaDate(openAt) : null) : undefined;
+    const parsedCloseAt = closeAt !== undefined ? (closeAt ? parseJakartaDate(closeAt) : null) : undefined;
+
+    if (parsedOpenAt && parsedCloseAt && parsedOpenAt >= parsedCloseAt) {
+      return NextResponse.json(
+        { error: 'Jadwal buka formulir harus lebih awal dari jadwal tutup.' },
+        { status: 400 }
+      );
+    }
+
+    let parsedMaxResponses = undefined;
+    if (maxResponses !== undefined) {
+      if (maxResponses === '' || maxResponses === null) {
+        parsedMaxResponses = null;
+      } else {
+        const n = parseInt(maxResponses, 10);
+        parsedMaxResponses = Number.isFinite(n) && n > 0 ? n : null;
+      }
+    }
 
     let spreadsheetId = body.spreadsheetId;
     let spreadsheetUrl = body.spreadsheetUrl;
@@ -134,6 +158,9 @@ export async function PUT(req, { params }) {
     if (collectUserData !== undefined) updateData.collectUserData = Boolean(collectUserData);
     if (isQuiz !== undefined) updateData.isQuiz = Boolean(isQuiz);
     if (limitOneResponse !== undefined) updateData.limitOneResponse = Boolean(limitOneResponse);
+    if (parsedOpenAt !== undefined) updateData.openAt = parsedOpenAt;
+    if (parsedCloseAt !== undefined) updateData.closeAt = parsedCloseAt;
+    if (parsedMaxResponses !== undefined) updateData.maxResponses = parsedMaxResponses;
     if (spreadsheetId !== undefined) updateData.spreadsheetId = spreadsheetId;
     if (spreadsheetUrl !== undefined) updateData.spreadsheetUrl = spreadsheetUrl;
     if (driveFolderId !== undefined) updateData.driveFolderId = driveFolderId;

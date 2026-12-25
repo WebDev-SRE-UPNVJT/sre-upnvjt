@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { formTemplate } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { formTemplate, formSubmission } from '@/db/schema';
+import { eq, count } from 'drizzle-orm';
 import { createFormDriveFolder, uploadFormFileToDrive } from '@/lib/googleSheets';
 import { validateFileRules, MAX_VERCEL_UPLOAD_MB } from '@/lib/fileValidation';
+import { getFormAvailability } from '@/lib/publishUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,9 +30,19 @@ export async function POST(req, { params }) {
 
     const formId = form.id;
 
-    if (!form.isPublished) {
+    let currentSubmissionCount = 0;
+    if (form.maxResponses && Number(form.maxResponses) > 0) {
+      const [cnt] = await db
+        .select({ total: count(formSubmission.id) })
+        .from(formSubmission)
+        .where(eq(formSubmission.formTemplateId, formId));
+      currentSubmissionCount = Number(cnt?.total || 0);
+    }
+
+    const availability = getFormAvailability(form, currentSubmissionCount);
+    if (!availability.canSubmit) {
       return NextResponse.json(
-        { error: 'Formulir ini saat ini tidak menerima unggahan (Draft/Tutup).' },
+        { error: availability.reason, availabilityState: availability.state },
         { status: 403 }
       );
     }

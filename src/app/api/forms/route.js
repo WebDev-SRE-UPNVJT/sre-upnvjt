@@ -6,6 +6,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import { createFormSpreadsheet, createFormDriveFolder } from '@/lib/googleSheets';
 import { clampMaxUploadMb } from '@/lib/fileValidation';
+import { parseJakartaDate } from '@/lib/dateUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,6 +64,9 @@ export async function POST(req) {
       collectUserData = false,
       isQuiz = false,
       limitOneResponse = false,
+      openAt = null,
+      closeAt = null,
+      maxResponses = null,
       createSpreadsheet = false,
       successMessage = 'Tanggapan Anda telah berhasil direkam.',
     } = body;
@@ -70,6 +74,22 @@ export async function POST(req) {
     if (!title || !title.trim()) {
       return NextResponse.json({ error: 'Judul form wajib diisi' }, { status: 400 });
     }
+
+    const parsedOpenAt = openAt ? parseJakartaDate(openAt) : null;
+    const parsedCloseAt = closeAt ? parseJakartaDate(closeAt) : null;
+    if (parsedOpenAt && parsedCloseAt && parsedOpenAt >= parsedCloseAt) {
+      return NextResponse.json(
+        { error: 'Jadwal buka formulir harus lebih awal dari jadwal tutup.' },
+        { status: 400 }
+      );
+    }
+
+    const rawMaxResp =
+      maxResponses === '' || maxResponses === null || maxResponses === undefined
+        ? null
+        : parseInt(maxResponses, 10);
+    const parsedMaxResponses =
+      rawMaxResp !== null && Number.isFinite(rawMaxResp) && rawMaxResp > 0 ? rawMaxResp : null;
 
     let spreadsheetId = body.spreadsheetId || null;
     let spreadsheetUrl = body.spreadsheetUrl || null;
@@ -120,6 +140,9 @@ export async function POST(req) {
       collectUserData: Boolean(collectUserData),
       isQuiz: Boolean(isQuiz),
       limitOneResponse: Boolean(limitOneResponse),
+      openAt: parsedOpenAt,
+      closeAt: parsedCloseAt,
+      maxResponses: parsedMaxResponses,
       spreadsheetId,
       spreadsheetUrl,
       driveFolderId,

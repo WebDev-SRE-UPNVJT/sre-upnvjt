@@ -49,6 +49,8 @@ import {
   clampMaxUploadMb,
   MAX_VERCEL_UPLOAD_MB,
 } from "@/lib/fileValidation";
+import { getFormAvailability } from "@/lib/publishUtils";
+import { formatJakartaDisplay } from "@/lib/dateUtils";
 
 function CustomDropdown({
   value,
@@ -529,7 +531,7 @@ function CustomDatePicker({
   );
 }
 
-export default function PublicFormClient({ form, user, existingSubmission }) {
+export default function PublicFormClient({ form, user, existingSubmission, availability: serverAvailability }) {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -973,33 +975,59 @@ Society of Renewable Energy • UPN Veteran Jawa Timur`;
     setTheme(isDark ? "light" : "dark");
   };
 
-  // JIKA FORM TIDAK DIPUBLIKASIKAN (DRAFT / TUTUP)
-  if (!form.isPublished) {
+  // JIKA FORM BELUM BUKA / TUTUP / KUOTA PENUH / DRAF
+  const resolvedAvailability =
+    serverAvailability || getFormAvailability(form, 0);
+  if (!resolvedAvailability.canSubmit && !submitted) {
+    const isScheduled = resolvedAvailability.state === "SCHEDULED";
+    const isFull = resolvedAvailability.state === "FULL";
+    const isClosed = resolvedAvailability.state === "CLOSED";
+    const headingText = isScheduled
+      ? "Formulir Belum Dibuka"
+      : isFull
+      ? "Kuota Formulir Telah Penuh"
+      : isClosed
+      ? "Waktu Pengisian Berakhir"
+      : "Formulir Ditutup Sementara";
+
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-[#07130e] text-slate-900 dark:text-white flex items-center justify-center p-4 relative overflow-hidden transition-colors duration-500">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-amber-500/10 rounded-full blur-[140px] pointer-events-none" />
         <div className="max-w-lg w-full bg-white dark:bg-[#0a1813]/90 border border-amber-500/30 rounded-3xl p-8 sm:p-10 text-center shadow-2xl backdrop-blur-xl relative overflow-hidden z-10">
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500" />
           <div className="w-16 h-16 bg-amber-500/15 text-amber-500 dark:text-amber-400 rounded-2xl flex items-center justify-center mx-auto mb-5 border border-amber-500/30 shadow-inner">
-            <AlertCircle className="w-8 h-8" />
+            {isScheduled ? (
+              <Clock className="w-8 h-8" />
+            ) : (
+              <AlertCircle className="w-8 h-8" />
+            )}
           </div>
           <h2 className="text-2xl sm:text-3xl font-display font-black mb-3 text-slate-900 dark:text-white">
-            Formulir Ditutup Sementara
+            {headingText}
           </h2>
-          <p className="text-slate-600 dark:text-slate-300 text-sm sm:text-base leading-relaxed mb-8">
-            Formulir{" "}
-            <strong className="text-slate-900 dark:text-white">
-              &ldquo;{form.title}&rdquo;
-            </strong>{" "}
-            saat ini berstatus draf atau tidak menerima tanggapan baru. Silakan
-            hubungi pengurus SRE UPNVJT.
+          <p className="text-slate-600 dark:text-slate-300 text-sm sm:text-base leading-relaxed mb-5">
+            {resolvedAvailability.reason}
           </p>
-          <Link
-            href="/member/tugas"
-            className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 px-7 py-3.5 rounded-2xl font-black text-sm hover:scale-105 transition-all shadow-lg shadow-emerald-500/20"
-          >
-            Kembali ke Beranda
-          </Link>
+          {isScheduled && form.openAt && (
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs sm:text-sm font-bold mb-6">
+              <Calendar className="w-4 h-4" />
+              <span>Dibuka pada: {formatJakartaDisplay(form.openAt)} WIB</span>
+            </div>
+          )}
+          {isClosed && form.closeAt && (
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-400 text-xs sm:text-sm font-bold mb-6">
+              <Clock className="w-4 h-4" />
+              <span>Ditutup pada: {formatJakartaDisplay(form.closeAt)} WIB</span>
+            </div>
+          )}
+          <div className="block">
+            <Link
+              href="/member/tugas"
+              className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 px-7 py-3.5 rounded-2xl font-black text-sm hover:scale-105 transition-all shadow-lg shadow-emerald-500/20"
+            >
+              Kembali ke Beranda
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -1333,21 +1361,20 @@ Society of Renewable Energy • UPN Veteran Jawa Timur`;
 
   // TAMPILAN UTAMA FORM FILLING (CLEAN SOLID THEME & ULTRA-RESPONSIVE)
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-[#06100c] text-slate-900 dark:text-slate-100 py-4 sm:py-10 px-3.5 sm:px-6 relative font-sans selection:bg-emerald-500 selection:text-white transition-colors duration-300 overflow-x-hidden">
+    <div className="min-h-screen bg-slate-100 dark:bg-[#06100c] text-slate-900 dark:text-slate-100 py-5 sm:py-8 lg:py-10 px-4 sm:px-6 lg:px-10 relative font-sans selection:bg-emerald-500 selection:text-white transition-colors duration-300 overflow-x-hidden">
       {/* Clean Subtle Dot Mesh Overlay */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
         <div className="absolute inset-0 bg-[radial-gradient(#10b98115_1px,transparent_1px)] [background-size:24px_24px] dark:opacity-40 opacity-60" />
       </div>
 
-      {/* Floating Top Nav Bar - Ultra Sleek Glass Capsule */}
-
-      <div className="max-w-3xl mx-auto relative z-10 space-y-6 sm:space-y-8">
-        {/* Hero Header Banner (Clean Solid - SRE Logo & No Gradients) */}
+      {/* Wide Responsive Split Layout: Sticky Info Sidebar (Desktop) + Questions Area */}
+      <div className="max-w-7xl mx-auto relative z-10 grid grid-cols-1 lg:grid-cols-[400px_1fr] xl:grid-cols-[430px_1fr] gap-6 xl:gap-8 items-start">
+        {/* Left Sidebar / Hero Header Banner */}
         <motion.div
           initial={{ opacity: 0, y: -15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          className="relative rounded-3xl overflow-hidden border border-slate-300/90 dark:border-white/10 bg-white dark:bg-[#0c1813] p-6 sm:p-10 shadow-md shadow-slate-200/60 dark:shadow-none"
+          className="relative lg:sticky lg:top-8 rounded-3xl overflow-hidden border border-slate-300/90 dark:border-white/10 bg-white dark:bg-[#0c1813] p-6 sm:p-7 shadow-md shadow-slate-200/60 dark:shadow-none"
         >
           {/* Header Top Row: SRE Logo + Status Badges Cluster */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-6 border-b border-slate-100 dark:border-white/[0.06]">
@@ -1389,19 +1416,19 @@ Society of Renewable Energy • UPN Veteran Jawa Timur`;
           </div>
 
           {/* Title Section */}
-          <h1 className="text-2xl sm:text-4xl md:text-5xl font-display font-black tracking-tight text-slate-900 dark:text-white mb-4 leading-tight">
+          <h1 className="text-2xl sm:text-3xl font-display font-black tracking-tight text-slate-900 dark:text-white mb-4 leading-tight">
             {form.title}
           </h1>
 
           {/* Description Block */}
           {form.description && (
-            <div className="rounded-2xl border-l-4 border-emerald-500 bg-slate-50 dark:bg-white/[0.02] border-y border-r border-slate-200/60 dark:border-white/[0.06] p-4 sm:p-5 text-slate-600 dark:text-slate-300 text-sm sm:text-base leading-relaxed whitespace-pre-line mb-6">
+            <div className="rounded-2xl border-l-4 border-emerald-500 bg-slate-50 dark:bg-white/[0.02] border-y border-r border-slate-200/60 dark:border-white/[0.06] p-4 text-slate-600 dark:text-slate-300 text-sm leading-relaxed whitespace-pre-line mb-5">
               {form.description}
             </div>
           )}
 
-          {/* Micro Stats Quick Bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 mb-6 pt-2">
+          {/* Micro Stats Quick Bar (Even 2-column grid) */}
+          <div className="grid grid-cols-2 gap-2.5 mb-5">
             <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/10 flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                 <CheckSquare className="w-4 h-4" />
@@ -1430,6 +1457,42 @@ Society of Renewable Energy • UPN Veteran Jawa Timur`;
               </div>
             </div>
           </div>
+
+          {/* Progress Indicator inside Sidebar */}
+          {totalValidQuestions.length > 0 && (
+            <div className="mb-5 p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/10">
+              <div className="flex items-center justify-between text-[11px] font-bold mb-1.5">
+                <span className="text-slate-500 dark:text-white/50">Progres Pengisian</span>
+                <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                  {answeredCount}/{totalValidQuestions.length} ({progressPercentage}%)
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-slate-200/80 dark:bg-white/10 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                  style={{ width: `${progressPercentage}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Schedule / Quota Chip (if set) */}
+          {(form.closeAt || form.maxResponses) && (
+            <div className="flex flex-wrap gap-2 mb-5">
+              {form.closeAt && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 text-[11px] font-bold">
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  <span>Tutup: {formatJakartaDisplay(form.closeAt)} WIB</span>
+                </span>
+              )}
+              {form.maxResponses && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-700 dark:text-sky-300 text-[11px] font-bold">
+                  <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Kuota: {serverAvailability?.totalSubmissions ?? 0}/{form.maxResponses}</span>
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Account Verification Chip (Logged In vs Guest) */}
           {(form.collectUserData || form.limitOneResponse) && (
@@ -1492,6 +1555,8 @@ Society of Renewable Energy • UPN Veteran Jawa Timur`;
           )}
         </motion.div>
 
+        {/* Right Column: Questions Form & Footer */}
+        <div className="min-w-0 space-y-6">
         {/* Page progress badge (if multi-page) */}
         {totalPages > 1 && (
           <div className="flex items-center justify-between px-2 text-xs font-bold text-slate-500 dark:text-emerald-200/60">
@@ -2058,13 +2123,14 @@ Society of Renewable Energy • UPN Veteran Jawa Timur`;
         </form>
 
         {/* Footer */}
-        <div className="text-center py-8 text-xs text-slate-500 dark:text-white/40 space-y-1 border-t border-slate-200 dark:border-white/10 mt-10">
+        <div className="text-center py-6 text-xs text-slate-500 dark:text-white/40 space-y-1 border-t border-slate-200 dark:border-white/10 mt-6">
           <p className="font-semibold text-emerald-700 dark:text-emerald-300">
             Society of Renewable Energy &bull; UPN Veteran Jawa Timur
           </p>
           <p className="text-[11px] text-slate-400 dark:text-white/30">
             Jangan pernah mengirimkan sandi melalui RE-FORMS. 
           </p>
+        </div>
         </div>
       </div>
     </div>

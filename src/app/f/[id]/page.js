@@ -1,11 +1,12 @@
 import React from 'react';
 import { db } from '@/lib/db';
-import { formTemplate } from '@/db/schema';
-import { eq, or } from 'drizzle-orm';
+import { formTemplate, formSubmission } from '@/db/schema';
+import { eq, count } from 'drizzle-orm';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import PublicFormClient from './PublicFormClient';
 import { notFound, redirect } from 'next/navigation';
+import { getFormAvailability } from '@/lib/publishUtils';
 
 async function getFormByIdOrUuid(idOrUuid) {
   if (!idOrUuid) return null;
@@ -115,11 +116,36 @@ export default async function PublicFormPage({ params }) {
     // Abaikan
   }
 
+  // Hitung total respon untuk validasi kuota & status buka/tutup otomatis
+  let totalSubmissions = 0;
+  try {
+    const [cnt] = await db
+      .select({ total: count(formSubmission.id) })
+      .from(formSubmission)
+      .where(eq(formSubmission.formTemplateId, form.id));
+    totalSubmissions = Number(cnt?.total || 0);
+  } catch (e) {
+    // Abaikan jika gagal hitung
+  }
+  const availability = getFormAvailability(form, totalSubmissions);
+
   // Jika formulir disetel merekam data akun atau dibatasi 1 respon per akun, wajibkan login
-  if ((form.collectUserData || form.limitOneResponse) && !sessionUser) {
+  if (availability.canSubmit && (form.collectUserData || form.limitOneResponse) && !sessionUser) {
     const callbackUrl = `/f/${form.uuid || form.id || id}`;
     redirect(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
 
-  return <PublicFormClient form={form} user={sessionUser} existingSubmission={existingSubmission} />;
+  return (
+    <PublicFormClient
+      form={form}
+      user={sessionUser}
+      existingSubmission={existingSubmission}
+      availability={{
+        state: availability.state,
+        canSubmit: availability.canSubmit,
+        reason: availability.reason,
+        totalSubmissions,
+      }}
+    />
+  );
 }

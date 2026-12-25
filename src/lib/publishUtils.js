@@ -49,3 +49,59 @@ export function getTaskPublishState(tk, now = new Date()) {
   }
   return "PUBLISHED";
 }
+
+/**
+ * Evaluates real-time availability of a Form Template (zero-cron).
+ * States: 'DRAFT' | 'SCHEDULED' | 'CLOSED' | 'FULL' | 'OPEN'
+ */
+export function getFormAvailability(form, submissionCount = 0, now = new Date()) {
+  if (!form || !form.isPublished) {
+    return {
+      state: "DRAFT",
+      canSubmit: false,
+      reason: "Formulir ini saat ini berstatus draf atau tidak menerima tanggapan baru.",
+    };
+  }
+
+  const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
+
+  if (form.openAt) {
+    const openDate = form.openAt instanceof Date ? form.openAt : new Date(form.openAt);
+    if (!isNaN(openDate.getTime()) && openDate.getTime() > nowMs) {
+      return {
+        state: "SCHEDULED",
+        canSubmit: false,
+        openAt: openDate,
+        reason: "Formulir ini belum dibuka. Silakan kembali sesuai jadwal pembukaan.",
+      };
+    }
+  }
+
+  if (form.closeAt) {
+    const closeDate = form.closeAt instanceof Date ? form.closeAt : new Date(form.closeAt);
+    if (!isNaN(closeDate.getTime()) && closeDate.getTime() <= nowMs) {
+      return {
+        state: "CLOSED",
+        canSubmit: false,
+        closeAt: closeDate,
+        reason: "Waktu pengisian formulir ini telah berakhir.",
+      };
+    }
+  }
+
+  const maxResp = Number(form.maxResponses);
+  if (Number.isFinite(maxResp) && maxResp > 0 && Number(submissionCount) >= maxResp) {
+    return {
+      state: "FULL",
+      canSubmit: false,
+      maxResponses: maxResp,
+      reason: `Kuota pengisian formulir ini telah terpenuhi (${maxResp} tanggapan).`,
+    };
+  }
+
+  return {
+    state: "OPEN",
+    canSubmit: true,
+    reason: "",
+  };
+}

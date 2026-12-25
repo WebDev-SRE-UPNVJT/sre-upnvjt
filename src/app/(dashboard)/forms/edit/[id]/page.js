@@ -27,11 +27,16 @@ import {
   Award,
   CheckCheck,
   Lock,
+  Clock,
+  Users,
+  BarChart3,
 } from 'lucide-react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import FormExcelImportModal, { downloadFormQuestionTemplate } from '@/components/forms/FormExcelImportModal';
 import { MAX_VERCEL_UPLOAD_MB, clampMaxUploadMb } from '@/lib/fileValidation';
+import DateTimePicker24 from '@/components/ui/DateTimePicker24';
+import { formatJakartaISO, parseJakartaDate } from '@/lib/dateUtils';
 
 const CustomSelect = ({ options, value, onChange, placeholder }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -111,6 +116,9 @@ export default function EditForm() {
   const [collectUserData, setCollectUserData] = useState(true);
   const [isQuiz, setIsQuiz] = useState(false);
   const [limitOneResponse, setLimitOneResponse] = useState(false);
+  const [openAt, setOpenAt] = useState('');
+  const [closeAt, setCloseAt] = useState('');
+  const [maxResponses, setMaxResponses] = useState('');
   const [uuid, setUuid] = useState('');
   const [spreadsheetId, setSpreadsheetId] = useState(null);
   const [spreadsheetUrl, setSpreadsheetUrl] = useState(null);
@@ -175,6 +183,9 @@ export default function EditForm() {
         setCollectUserData(data.collectUserData !== undefined ? data.collectUserData : true);
         setIsQuiz(data.isQuiz !== undefined ? Boolean(data.isQuiz) : false);
         setLimitOneResponse(data.limitOneResponse !== undefined ? Boolean(data.limitOneResponse) : false);
+        setOpenAt(data.openAt ? formatJakartaISO(data.openAt) : '');
+        setCloseAt(data.closeAt ? formatJakartaISO(data.closeAt) : '');
+        setMaxResponses(data.maxResponses ? String(data.maxResponses) : '');
         setSpreadsheetId(data.spreadsheetId || null);
         setSpreadsheetUrl(data.spreadsheetUrl || null);
         setDriveFolderId(data.driveFolderId || null);
@@ -292,6 +303,15 @@ export default function EditForm() {
       return;
     }
 
+    if (openAt && closeAt) {
+      const oDate = parseJakartaDate(openAt);
+      const cDate = parseJakartaDate(closeAt);
+      if (oDate && cDate && oDate >= cDate) {
+        alert('Jadwal buka formulir harus lebih awal dari jadwal tutup.');
+        return;
+      }
+    }
+
     setSaving(true);
     try {
       const res = await fetch(`/api/forms/${id}`, {
@@ -305,6 +325,9 @@ export default function EditForm() {
           collectUserData,
           isQuiz,
           limitOneResponse,
+          openAt: openAt || null,
+          closeAt: closeAt || null,
+          maxResponses: maxResponses !== '' ? parseInt(maxResponses, 10) : null,
           spreadsheetId,
           spreadsheetUrl,
           driveFolderId,
@@ -409,6 +432,13 @@ export default function EditForm() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href={`/forms/${id}/responses`}
+            className="flex items-center gap-2 bg-white dark:bg-white/5 border border-primary/25 hover:bg-primary/10 text-primary px-4 py-2.5 rounded-xl font-bold transition-all shadow-sm text-sm"
+          >
+            <BarChart3 size={16} />
+            <span>Rekap & Analitik</span>
+          </Link>
           {!showPreview && (
             <>
               <button
@@ -767,6 +797,51 @@ export default function EditForm() {
                   </p>
                 </div>
               </label>
+            </div>
+
+            {/* Scheduled Open/Close & Response Quota */}
+            <div className="pt-4 border-t border-gray-100 dark:border-white/5 space-y-3">
+              <div className="flex items-center gap-2 text-xs uppercase font-bold tracking-wider text-gray-500 dark:text-white/50">
+                <Clock className="w-3.5 h-3.5 text-primary" />
+                <span>Jadwal Buka / Tutup Otomatis & Kuota (Opsional • WIB)</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-600 dark:text-white/60 mb-1.5">
+                    Jadwal Buka (Kosongkan = Langsung)
+                  </label>
+                  <DateTimePicker24
+                    value={openAt}
+                    onChange={(e) => setOpenAt(e.target.value)}
+                    placeholder="Pilih tanggal & jam buka..."
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-600 dark:text-white/60 mb-1.5">
+                    Jadwal Tutup (Kosongkan = Tanpa Batas)
+                  </label>
+                  <DateTimePicker24
+                    value={closeAt}
+                    onChange={(e) => setCloseAt(e.target.value)}
+                    placeholder="Pilih tanggal & jam tutup..."
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-600 dark:text-white/60 mb-1.5 flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-primary" />
+                    Batas Kuota Responden
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={maxResponses}
+                    onChange={(e) => setMaxResponses(e.target.value)}
+                    placeholder="Tidak dibatasi"
+                    className="w-full h-[46px] bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl px-3.5 text-xs sm:text-sm font-semibold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/30 focus:outline-none focus:border-primary transition-all"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Success Message Setting */}

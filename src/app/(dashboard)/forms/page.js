@@ -16,10 +16,14 @@ import {
   Sparkles,
   Folder,
   Download,
+  BarChart3,
+  Clock,
 } from 'lucide-react';
 import Link from 'next/link';
 import { downloadFormQuestionTemplate } from '@/components/forms/FormExcelImportModal';
 import { hasAccess } from '@/lib/permissions';
+import { getFormAvailability } from '@/lib/publishUtils';
+import { formatJakartaDisplay } from '@/lib/dateUtils';
 
 export default function FormsList() {
   const { data: session, status } = useSession();
@@ -224,6 +228,7 @@ export default function FormsList() {
                   const validQuestionsCount = form.questions?.filter(
                     (q) => q && q.type !== 'page_break' && q.type !== 'hidden_user'
                   ).length || 0;
+                  const availability = getFormAvailability(form, form.submissionCount || 0);
 
                   return (
                     <tr
@@ -240,30 +245,65 @@ export default function FormsList() {
                         </div>
                       </td>
 
-                      {/* Interactive Status Toggle */}
+                      {/* Interactive Status Toggle + Schedule Indicator */}
                       <td className="p-5 text-center whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleTogglePublish(form.id, form.isPublished)}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm cursor-pointer hover:scale-105 ${
-                            form.isPublished
-                              ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20 hover:bg-emerald-100'
-                              : 'bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-white/40 border border-gray-200 dark:border-white/10 hover:bg-gray-200'
-                          }`}
-                          title="Klik untuk mengubah status Publik / Draf"
-                        >
-                          {form.isPublished ? (
-                            <>
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                              Publik (Aktif)
-                            </>
-                          ) : (
-                            <>
-                              <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
-                              Draf (Tutup)
-                            </>
+                        <div className="flex flex-col items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePublish(form.id, form.isPublished)}
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm cursor-pointer hover:scale-105 ${
+                              availability.state === 'OPEN'
+                                ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20 hover:bg-emerald-100'
+                                : availability.state === 'SCHEDULED'
+                                ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20'
+                                : availability.state === 'FULL'
+                                ? 'bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20'
+                                : 'bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-white/40 border border-gray-200 dark:border-white/10 hover:bg-gray-200'
+                            }`}
+                            title="Klik untuk mengubah status Publik / Draf"
+                          >
+                            {availability.state === 'OPEN' && (
+                              <>
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                Publik (Aktif)
+                              </>
+                            )}
+                            {availability.state === 'SCHEDULED' && (
+                              <>
+                                <Clock className="w-3 h-3" />
+                                Terjadwal
+                              </>
+                            )}
+                            {availability.state === 'CLOSED' && (
+                              <>
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                                Tutup (Berakhir)
+                              </>
+                            )}
+                            {availability.state === 'FULL' && (
+                              <>
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                Kuota Penuh
+                              </>
+                            )}
+                            {availability.state === 'DRAFT' && (
+                              <>
+                                <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
+                                Draf (Tutup)
+                              </>
+                            )}
+                          </button>
+
+                          {(form.openAt || form.closeAt) && (
+                            <span className="text-[10px] font-medium text-gray-500 dark:text-white/40">
+                              {availability.state === 'SCHEDULED' && form.openAt
+                                ? `Buka: ${formatJakartaDisplay(form.openAt)} WIB`
+                                : form.closeAt
+                                ? `Tutup: ${formatJakartaDisplay(form.closeAt)} WIB`
+                                : ''}
+                            </span>
                           )}
-                        </button>
+                        </div>
                       </td>
 
                       {/* Questions Count */}
@@ -273,12 +313,19 @@ export default function FormsList() {
                         </span>
                       </td>
 
-                      {/* Respon Count */}
-                      <td className="p-5 text-center">
-                        <span className="inline-flex items-center gap-1 text-primary font-bold text-sm bg-primary/10 border border-primary/20 px-3 py-1 rounded-full">
+                      {/* Respon Count (Clickable link to Analytics) */}
+                      <td className="p-5 text-center whitespace-nowrap">
+                        <Link
+                          href={`/forms/${form.id}/responses`}
+                          className="inline-flex items-center gap-1 text-primary font-bold text-sm bg-primary/10 hover:bg-primary/20 border border-primary/20 px-3 py-1 rounded-full transition-colors"
+                          title="Lihat Analitik & Rekap Jawaban"
+                        >
                           <Users className="w-3.5 h-3.5" />
-                          {form.submissionCount || 0}
-                        </span>
+                          <span>{form.submissionCount || 0}</span>
+                          {form.maxResponses ? (
+                            <span className="text-[11px] opacity-70">/{form.maxResponses}</span>
+                          ) : null}
+                        </Link>
                       </td>
 
                       {/* Google Spreadsheet & Drive Folder Links */}
@@ -367,6 +414,13 @@ export default function FormsList() {
                       {/* Action buttons */}
                       <td className="p-5 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
+                          <Link
+                            href={`/forms/${form.id}/responses`}
+                            className="p-2 text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10 rounded-xl transition-all"
+                            title="Analitik & Rekap Jawaban"
+                          >
+                            <BarChart3 size={18} />
+                          </Link>
                           <Link
                             href={`/forms/edit/${form.id}`}
                             className="p-2 text-gray-400 hover:text-primary hover:bg-primary/10 rounded-xl transition-all"
