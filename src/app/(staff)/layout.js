@@ -37,7 +37,7 @@ export default async function StaffLayout({ children }) {
       )}
 
       <StaffNavbarClient user={session.user} />
-      <main className="flex-1 pt-28 pb-16 w-full px-6 sm:px-12 md:px-16 lg:px-24 max-w-[1600px] mx-auto">
+      <main className="flex-1 pt-24 sm:pt-28 pb-24 lg:pb-16 w-full px-4 sm:px-12 md:px-16 lg:px-24 max-w-[1600px] mx-auto">
         {children}
       </main>
     </div>

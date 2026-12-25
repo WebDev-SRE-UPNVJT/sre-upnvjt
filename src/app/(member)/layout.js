@@ -83,7 +83,7 @@ export default async function MemberLayout({ children }) {
         user={session.user}
         profile={profile}
       />
-      <main className="flex-1 pt-24 sm:pt-28 pb-16 w-full px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto min-w-0">
+      <main className="flex-1 pt-24 sm:pt-28 pb-28 lg:pb-16 w-full px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto min-w-0">
         {children}
       </main>
     </div>
