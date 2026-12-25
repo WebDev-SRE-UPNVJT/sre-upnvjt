@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import { createFormSpreadsheet, createFormDriveFolder, syncFormSpreadsheetHeaders } from '@/lib/googleSheets';
+import { clampMaxUploadMb } from '@/lib/fileValidation';
 
 export const dynamic = 'force-dynamic';
 
@@ -87,7 +88,15 @@ export async function PUT(req, { params }) {
     let driveFolderId = body.driveFolderId;
     let driveFolderUrl = body.driveFolderUrl;
 
-    const hasFileUpload = Array.isArray(questions) && questions.some((q) => q && q.type === 'file');
+    const normalizedQuestions = Array.isArray(questions)
+      ? questions.map((q) =>
+          q && q.type === 'file'
+            ? { ...q, maxSizeMb: clampMaxUploadMb(q.maxSizeMb) }
+            : q
+        )
+      : undefined;
+
+    const hasFileUpload = Array.isArray(normalizedQuestions) && normalizedQuestions.some((q) => q && q.type === 'file');
 
     // Jika diminta buat Google Spreadsheet dan belum ada
     if (createSpreadsheet && !spreadsheetId) {
@@ -120,7 +129,7 @@ export async function PUT(req, { params }) {
 
     if (title !== undefined) updateData.title = title.trim();
     if (description !== undefined) updateData.description = description?.trim() || null;
-    if (questions !== undefined) updateData.questions = questions;
+    if (normalizedQuestions !== undefined) updateData.questions = normalizedQuestions;
     if (isPublished !== undefined) updateData.isPublished = Boolean(isPublished);
     if (collectUserData !== undefined) updateData.collectUserData = Boolean(collectUserData);
     if (isQuiz !== undefined) updateData.isQuiz = Boolean(isQuiz);

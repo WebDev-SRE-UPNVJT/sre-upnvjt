@@ -5,6 +5,7 @@ import { eq, desc, count } from 'drizzle-orm';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import { createFormSpreadsheet, createFormDriveFolder } from '@/lib/googleSheets';
+import { clampMaxUploadMb } from '@/lib/fileValidation';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,7 +76,15 @@ export async function POST(req) {
     let driveFolderId = body.driveFolderId || null;
     let driveFolderUrl = body.driveFolderUrl || null;
 
-    const hasFileUpload = questions.some((q) => q && q.type === 'file');
+    const normalizedQuestions = Array.isArray(questions)
+      ? questions.map((q) =>
+          q && q.type === 'file'
+            ? { ...q, maxSizeMb: clampMaxUploadMb(q.maxSizeMb) }
+            : q
+        )
+      : [];
+
+    const hasFileUpload = normalizedQuestions.some((q) => q && q.type === 'file');
 
     // Otomatis buat Google Spreadsheet jika opsi diaktifkan
     if (createSpreadsheet && !spreadsheetId) {
@@ -106,7 +115,7 @@ export async function POST(req) {
       uuid: crypto.randomUUID(),
       title: title.trim(),
       description: description?.trim() || null,
-      questions: questions || [],
+      questions: normalizedQuestions,
       isPublished: Boolean(isPublished),
       collectUserData: Boolean(collectUserData),
       isQuiz: Boolean(isQuiz),

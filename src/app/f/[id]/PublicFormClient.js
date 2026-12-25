@@ -46,6 +46,8 @@ import {
   getFileAcceptAttribute,
   getAllowedTypesLabel,
   validateFileRules,
+  clampMaxUploadMb,
+  MAX_VERCEL_UPLOAD_MB,
 } from "@/lib/fileValidation";
 
 function CustomDropdown({
@@ -566,7 +568,9 @@ export default function PublicFormClient({ form, user, existingSubmission }) {
   const [baseXp, setBaseXp] = useState(null);
   const [speedBonusXp, setSpeedBonusXp] = useState(null);
   const [uploadingFiles, setUploadingFiles] = useState({});
+  const [pendingFiles, setPendingFiles] = useState({});
   const [uploadErrors, setUploadErrors] = useState({});
+  const [submitStatusText, setSubmitStatusText] = useState("");
   const [copiedReceipt, setCopiedReceipt] = useState(false);
 
   useEffect(() => {
@@ -608,13 +612,14 @@ export default function PublicFormClient({ form, user, existingSubmission }) {
 
   const answeredCount = useMemo(() => {
     return totalValidQuestions.filter((q) => {
+      if (q.type === "file" && pendingFiles[q.id]) return true;
       const val = answers[q.id];
       if (val === undefined || val === null) return false;
       if (typeof val === "string") return val.trim().length > 0;
       if (Array.isArray(val)) return val.length > 0;
       return true;
     }).length;
-  }, [answers, totalValidQuestions]);
+  }, [answers, pendingFiles, totalValidQuestions]);
 
   const progressPercentage = Math.round(
     (answeredCount / Math.max(totalValidQuestions.length, 1)) * 100,
@@ -689,7 +694,15 @@ export default function PublicFormClient({ form, user, existingSubmission }) {
     handleInputChange(questionId, updated);
   };
 
-  const handleFileUpload = async (q, file) => {
+  const formatFileSize = (bytes) => {
+    if (!bytes && bytes !== 0) return "";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
+  // Simpan file secara lokal terlebih dahulu; upload ke Google Drive dilakukan saat user menekan Kirim
+  const handleFileSelect = (q, file) => {
     if (!file || !q) return;
 
     const validation = validateFileRules(file, q.allowedTypes, q.maxSizeMb);
@@ -701,43 +714,51 @@ export default function PublicFormClient({ form, user, existingSubmission }) {
       return;
     }
 
-    setUploadingFiles((prev) => ({ ...prev, [q.id]: true }));
+    setPendingFiles((prev) => ({ ...prev, [q.id]: file }));
+    handleInputChange(q.id, "");
     setUploadErrors((prev) => ({ ...prev, [q.id]: "" }));
-
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("questionId", String(q.id));
-
-      const targetId = form.uuid || form.id;
-      const res = await fetch(`/api/forms/${targetId}/upload`, {
-        method: "POST",
-        body: formData,
-      });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        throw new Error(
-          data.error || "Gagal mengunggah berkas ke Google Drive",
-        );
-      }
-
-      handleInputChange(q.id, data.file?.url || "");
-    } catch (err) {
-      console.error("File upload error:", err);
-      setUploadErrors((prev) => ({
-        ...prev,
-        [q.id]: err.message || "Gagal mengunggah berkas. Silakan coba kembali.",
-      }));
-    } finally {
-      setUploadingFiles((prev) => ({ ...prev, [q.id]: false }));
-    }
   };
 
   const handleRemoveFile = (questionId) => {
+    setPendingFiles((prev) => {
+      const next = { ...prev };
+      delete next[questionId];
+      return next;
+    });
     handleInputChange(questionId, "");
     setUploadErrors((prev) => ({ ...prev, [questionId]: "" }));
+  };
+
+  const uploadSingleFileToDrive = async (q, file) => {
+    const validation = validateFileRules(file, q.allowedTypes, q.maxSizeMb);
+    if (!validation.valid) {
+      throw new Error(validation.error);
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("questionId", String(q.id));
+
+    const targetId = form.uuid || form.id;
+    const res = await fetch(`/api/forms/${targetId}/upload`, {
+      method: "POST",
+      body: formData,
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      if (res.status === 413) {
+        throw new Error(
+          `Ukuran berkas melebihi batas maksimal server (${MAX_VERCEL_UPLOAD_MB} MB sesuai ketentuan Vercel).`
+        );
+      }
+      throw new Error(
+        data.error || "Gagal mengunggah berkas ke Google Drive",
+      );
+    }
+
+    return data.file?.url || "";
   };
 
   const validateCurrentPage = () => {
@@ -748,15 +769,17 @@ export default function PublicFormClient({ form, user, existingSubmission }) {
         newErrors[q.id] = "Harap tunggu proses pengunggahan berkas selesai";
       } else if (q.required) {
         const ans = answers[q.id];
+        const hasPendingFile = q.type === "file" && Boolean(pendingFiles[q.id]);
         if (
-          ans === undefined ||
-          ans === null ||
-          (typeof ans === "string" && ans.trim() === "") ||
-          (Array.isArray(ans) && ans.length === 0)
+          !hasPendingFile &&
+          (ans === undefined ||
+            ans === null ||
+            (typeof ans === "string" && ans.trim() === "") ||
+            (Array.isArray(ans) && ans.length === 0))
         ) {
           newErrors[q.id] =
             q.type === "file"
-              ? "Berkas ini wajib diunggah"
+              ? "Berkas ini wajib dipilih"
               : "Pertanyaan ini wajib diisi";
         }
       }
@@ -790,18 +813,61 @@ export default function PublicFormClient({ form, user, existingSubmission }) {
 
     setSubmitting(true);
     setSubmitError("");
+    setSubmitStatusText("");
 
     try {
-      const formattedAnswers = (form.questions || [])
-        .filter((q) => q && q.type !== "page_break")
-        .map((q) => {
-          const val = answers[q.id];
-          return {
-            questionId: String(q.id),
-            questionTitle: q.question || "",
-            value: val !== undefined && val !== null ? val : "",
-          };
-        });
+      const nonBreakQuestions = (form.questions || []).filter(
+        (q) => q && q.type !== "page_break",
+      );
+      const resolvedAnswers = { ...answers };
+
+      // Upload semua file yang menunggu secara berurutan (aman terhadap batas payload 4.5 MB Vercel)
+      const pendingUploadQuestions = nonBreakQuestions.filter(
+        (q) => q.type === "file" && pendingFiles[q.id],
+      );
+
+      for (let i = 0; i < pendingUploadQuestions.length; i++) {
+        const q = pendingUploadQuestions[i];
+        const fileToUpload = pendingFiles[q.id];
+        setSubmitStatusText(
+          pendingUploadQuestions.length > 1
+            ? `Mengunggah berkas (${i + 1}/${pendingUploadQuestions.length})...`
+            : "Mengunggah berkas ke Google Drive...",
+        );
+        setUploadingFiles((prev) => ({ ...prev, [q.id]: true }));
+        setUploadErrors((prev) => ({ ...prev, [q.id]: "" }));
+
+        try {
+          const uploadedUrl = await uploadSingleFileToDrive(q, fileToUpload);
+          resolvedAnswers[q.id] = uploadedUrl;
+          handleInputChange(q.id, uploadedUrl);
+          setPendingFiles((prev) => {
+            const next = { ...prev };
+            delete next[q.id];
+            return next;
+          });
+        } catch (uploadErr) {
+          const msg =
+            uploadErr.message || "Gagal mengunggah berkas. Silakan coba kembali.";
+          setUploadErrors((prev) => ({ ...prev, [q.id]: msg }));
+          throw new Error(
+            `Gagal mengunggah "${fileToUpload.name}": ${msg}`,
+          );
+        } finally {
+          setUploadingFiles((prev) => ({ ...prev, [q.id]: false }));
+        }
+      }
+
+      setSubmitStatusText("Mengirim tanggapan...");
+
+      const formattedAnswers = nonBreakQuestions.map((q) => {
+        const val = resolvedAnswers[q.id];
+        return {
+          questionId: String(q.id),
+          questionTitle: q.question || "",
+          value: val !== undefined && val !== null ? val : "",
+        };
+      });
 
       const targetId = form.uuid || form.id;
       const res = await fetch(`/api/forms/${targetId}/submit`, {
@@ -873,6 +939,7 @@ export default function PublicFormClient({ form, user, existingSubmission }) {
       );
     } finally {
       setSubmitting(false);
+      setSubmitStatusText("");
     }
   };
 
@@ -1763,10 +1830,72 @@ Society of Renewable Energy • UPN Veteran Jawa Timur`;
                         </div>
                       )}
 
-                      {/* 8. Unggah Berkas / File (Google Drive Sync) */}
+                      {/* 8. Unggah Berkas / File (Upload ke Google Drive saat Submit) */}
                       {q.type === "file" && (
                         <div className="space-y-3">
-                          {value ? (
+                          {uploadingFiles[q.id] ? (
+                            <div className="border-2 border-dashed border-emerald-400/50 bg-emerald-50/50 dark:bg-emerald-500/10 rounded-2xl p-8 text-center flex flex-col items-center justify-center gap-3">
+                              <div className="w-10 h-10 border-3 border-emerald-500 dark:border-emerald-400 border-t-transparent rounded-full animate-spin" />
+                              <div className="text-sm font-bold text-slate-900 dark:text-white">
+                                Sedang Mengunggah ke Google Drive...
+                              </div>
+                              <p className="text-xs text-slate-500 dark:text-white/50">
+                                Berkas sedang dikirim ke folder aman formulir
+                              </p>
+                            </div>
+                          ) : pendingFiles[q.id] ? (
+                            <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-300/80 dark:border-emerald-400/30 flex items-center justify-between gap-3 shadow-sm">
+                              <div className="flex items-center gap-3.5 min-w-0">
+                                <div className="p-3 bg-emerald-500/15 dark:bg-emerald-400/20 text-emerald-700 dark:text-emerald-300 rounded-xl shrink-0">
+                                  <FileText className="w-5 h-5" />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider text-amber-700 dark:text-amber-300 bg-amber-100/90 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-400/30 px-2 py-0.5 rounded-full mb-1">
+                                    <Clock className="w-3 h-3" />
+                                    <span>Siap diunggah saat Kirim</span>
+                                  </div>
+                                  <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                                    {pendingFiles[q.id].name}
+                                  </p>
+                                  <p className="text-[11px] font-medium text-slate-500 dark:text-white/50">
+                                    {formatFileSize(pendingFiles[q.id].size)} &bull; Belum tersimpan ke Drive
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <label
+                                  className={`inline-flex items-center gap-1 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-white dark:bg-white/5 border border-emerald-300 dark:border-emerald-400/30 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 rounded-xl transition-all ${
+                                    submitting ? "opacity-50 pointer-events-none" : "cursor-pointer"
+                                  }`}
+                                  title="Ganti berkas"
+                                >
+                                  <input
+                                    type="file"
+                                    disabled={submitting}
+                                    accept={getFileAcceptAttribute(q.allowedTypes)}
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0];
+                                      if (f) handleFileSelect(q, f);
+                                      e.target.value = "";
+                                    }}
+                                  />
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <span className="hidden sm:inline">Ganti</span>
+                                </label>
+                                <button
+                                  type="button"
+                                  disabled={submitting}
+                                  onClick={() => handleRemoveFile(q.id)}
+                                  className="p-2 text-slate-400 hover:text-red-500 dark:text-white/50 dark:hover:text-red-400 hover:bg-red-500/10 dark:hover:bg-red-500/15 rounded-xl transition-all shrink-0 cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
+                                  title="Hapus berkas"
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              </div>
+                            </div>
+                          ) : value ? (
                             <div className="p-4 rounded-2xl bg-emerald-50/90 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-400/30 flex items-center justify-between gap-3 shadow-md">
                               <div className="flex items-center gap-3.5 min-w-0">
                                 <div className="p-3 bg-emerald-500 dark:bg-emerald-400 text-white dark:text-slate-950 rounded-xl shadow-md shrink-0 font-black">
@@ -1791,25 +1920,37 @@ Society of Renewable Energy • UPN Veteran Jawa Timur`;
                                 </div>
                               </div>
 
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveFile(q.id)}
-                                className="p-2.5 text-slate-400 hover:text-red-500 dark:text-white/50 dark:hover:text-red-400 hover:bg-red-500/10 dark:hover:bg-red-500/15 rounded-xl transition-all shrink-0 cursor-pointer"
-                                title="Hapus dan ganti berkas"
-                              >
-                                <Trash2 size={16} />
-                              </button>
-                            </div>
-                          ) : uploadingFiles[q.id] ? (
-                            <div className="border-2 border-dashed border-emerald-400/50 bg-emerald-50/50 dark:bg-emerald-500/10 rounded-2xl p-8 text-center flex flex-col items-center justify-center gap-3">
-                              <div className="w-10 h-10 border-3 border-emerald-500 dark:border-emerald-400 border-t-transparent rounded-full animate-spin" />
-                              <div className="text-sm font-bold text-slate-900 dark:text-white">
-                                Sedang Mengunggah ke Google Drive...
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <label
+                                  className={`inline-flex items-center gap-1 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-white dark:bg-white/5 border border-emerald-300 dark:border-emerald-400/30 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 rounded-xl transition-all ${
+                                    submitting ? "opacity-50 pointer-events-none" : "cursor-pointer"
+                                  }`}
+                                  title="Ganti berkas"
+                                >
+                                  <input
+                                    type="file"
+                                    disabled={submitting}
+                                    accept={getFileAcceptAttribute(q.allowedTypes)}
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0];
+                                      if (f) handleFileSelect(q, f);
+                                      e.target.value = "";
+                                    }}
+                                  />
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <span className="hidden sm:inline">Ganti</span>
+                                </label>
+                                <button
+                                  type="button"
+                                  disabled={submitting}
+                                  onClick={() => handleRemoveFile(q.id)}
+                                  className="p-2 text-slate-400 hover:text-red-500 dark:text-white/50 dark:hover:text-red-400 hover:bg-red-500/10 dark:hover:bg-red-500/15 rounded-xl transition-all shrink-0 cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
+                                  title="Hapus dan ganti berkas"
+                                >
+                                  <Trash2 size={16} />
+                                </button>
                               </div>
-                              <p className="text-xs text-slate-500 dark:text-white/50">
-                                Berkas otomatis tersimpan di folder aman
-                                formulir
-                              </p>
                             </div>
                           ) : (
                             <label className="border-2 border-dashed border-slate-300 hover:border-emerald-500 dark:border-white/20 dark:hover:border-emerald-400 rounded-2xl p-7 sm:p-8 text-center bg-slate-50/60 hover:bg-emerald-50/40 dark:bg-white/[0.02] dark:hover:bg-emerald-500/[0.05] transition-all cursor-pointer flex flex-col items-center justify-center group block">
@@ -1819,19 +1960,20 @@ Society of Renewable Energy • UPN Veteran Jawa Timur`;
                                 className="hidden"
                                 onChange={(e) => {
                                   const f = e.target.files?.[0];
-                                  if (f) handleFileUpload(q, f);
+                                  if (f) handleFileSelect(q, f);
+                                  e.target.value = "";
                                 }}
                               />
                               <div className="w-14 h-14 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 group-hover:border-emerald-500/50 text-emerald-600 dark:text-emerald-400 rounded-2xl flex items-center justify-center mb-3.5 transition-all group-hover:scale-110 shadow-sm">
                                 <UploadCloud className="w-7 h-7" />
                               </div>
                               <p className="text-sm sm:text-base font-bold text-slate-800 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-300 transition-colors">
-                                Klik untuk unggah berkas atau seret ke sini
+                                Klik untuk pilih berkas atau seret ke sini
                               </p>
 
                               <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-xs">
                                 <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-400/30 px-2.5 py-0.5 rounded-full">
-                                  Maksimal: {q.maxSizeMb || 10} MB
+                                  Maksimal: {clampMaxUploadMb(q.maxSizeMb)} MB
                                 </span>
                                 <span className="text-slate-400 dark:text-white/30">
                                   &bull;
@@ -1840,6 +1982,9 @@ Society of Renewable Energy • UPN Veteran Jawa Timur`;
                                   {getAllowedTypesLabel(q.allowedTypes)}
                                 </span>
                               </div>
+                              <p className="text-[11px] text-slate-400 dark:text-white/40 mt-2">
+                                Berkas baru diunggah ke Google Drive saat formulir dikirim (bisa diganti sebelum submit).
+                              </p>
                             </label>
                           )}
 
@@ -1899,7 +2044,7 @@ Society of Renewable Energy • UPN Veteran Jawa Timur`;
                 {submitting ? (
                   <>
                     <div className="w-5 h-5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
-                    <span>Mengirim...</span>
+                    <span>{submitStatusText || "Mengirim..."}</span>
                   </>
                 ) : (
                   <>

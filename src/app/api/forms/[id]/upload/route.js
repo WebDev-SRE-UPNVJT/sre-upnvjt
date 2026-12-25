@@ -3,7 +3,7 @@ import { db } from '@/lib/db';
 import { formTemplate } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { createFormDriveFolder, uploadFormFileToDrive } from '@/lib/googleSheets';
-import { validateFileRules } from '@/lib/fileValidation';
+import { validateFileRules, MAX_VERCEL_UPLOAD_MB } from '@/lib/fileValidation';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,19 +44,16 @@ export async function POST(req, { params }) {
       return NextResponse.json({ error: 'File tidak ditemukan atau tidak valid' }, { status: 400 });
     }
 
-    // Validasi aturan soal (format berkas & batas ukuran)
-    if (questionId && Array.isArray(form.questions)) {
-      const targetQuestion = form.questions.find((q) => String(q?.id) === String(questionId));
-      if (targetQuestion) {
-        const validation = validateFileRules(
-          file,
-          targetQuestion.allowedTypes,
-          targetQuestion.maxSizeMb
-        );
-        if (!validation.valid) {
-          return NextResponse.json({ error: validation.error }, { status: 400 });
-        }
-      }
+    // Validasi aturan soal (format berkas & batas ukuran maksimal 4 MB sesuai ketentuan Vercel)
+    const targetQuestion =
+      questionId && Array.isArray(form.questions)
+        ? form.questions.find((q) => String(q?.id) === String(questionId))
+        : null;
+    const validation = targetQuestion
+      ? validateFileRules(file, targetQuestion.allowedTypes, targetQuestion.maxSizeMb)
+      : validateFileRules(file, ['all'], MAX_VERCEL_UPLOAD_MB);
+    if (!validation.valid) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
     }
 
     // Pastikan folder Google Drive untuk form ini sudah ada

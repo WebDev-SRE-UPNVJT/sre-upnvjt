@@ -31,6 +31,7 @@ import {
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import FormExcelImportModal, { downloadFormQuestionTemplate } from '@/components/forms/FormExcelImportModal';
+import { MAX_VERCEL_UPLOAD_MB, clampMaxUploadMb } from '@/lib/fileValidation';
 
 const CustomSelect = ({ options, value, onChange, placeholder }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -180,7 +181,13 @@ export default function EditForm() {
         setDriveFolderUrl(data.driveFolderUrl || null);
         if (data.successMessage) setSuccessMessage(data.successMessage);
         if (data.questions && data.questions.length > 0) {
-          setQuestions(data.questions);
+          setQuestions(
+            data.questions.map((q) =>
+              q && q.type === 'file'
+                ? { ...q, maxSizeMb: clampMaxUploadMb(q.maxSizeMb) }
+                : q
+            )
+          );
         }
       }
     } catch (err) {
@@ -218,9 +225,16 @@ export default function EditForm() {
   };
 
   const updateQuestion = (qId, field, value) => {
-    setQuestions(questions.map((q) => 
-      q.id === qId ? { ...q, [field]: value } : q
-    ));
+    setQuestions(questions.map((q) => {
+      if (q.id !== qId) return q;
+      if (field === 'type' && value === 'file') {
+        return { ...q, type: value, maxSizeMb: clampMaxUploadMb(q.maxSizeMb) };
+      }
+      if (field === 'maxSizeMb') {
+        return { ...q, maxSizeMb: clampMaxUploadMb(value) };
+      }
+      return { ...q, [field]: value };
+    }));
   };
 
   const addOption = (questionId) => {
@@ -535,7 +549,7 @@ export default function EditForm() {
                       Pilih atau seret berkas ke sini
                     </p>
                     <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold mt-1">
-                      Maks: {q.maxSizeMb || 10}MB • {q.maxFiles && q.maxFiles > 1 ? `Hingga ${q.maxFiles} File • ` : ''}
+                      Maks: {clampMaxUploadMb(q.maxSizeMb)}MB • {q.maxFiles && q.maxFiles > 1 ? `Hingga ${q.maxFiles} File • ` : ''}
                       {!q.allowedTypes || q.allowedTypes.includes('all') ? 'Semua Format Berkas' : q.allowedTypes.join(', ').toUpperCase()}
                     </p>
                     <p className="text-[11px] text-gray-400 dark:text-white/40 mt-0.5">
@@ -1050,17 +1064,18 @@ export default function EditForm() {
                             Batas Maksimal Ukuran File:
                           </label>
                           <select
-                            value={q.maxSizeMb || 10}
+                            value={clampMaxUploadMb(q.maxSizeMb)}
                             onChange={(e) => updateQuestion(q.id, 'maxSizeMb', parseInt(e.target.value, 10))}
                             className="w-full bg-white dark:bg-[#071913] border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-gray-800 dark:text-white focus:outline-none focus:border-primary"
                           >
                             <option value={1}>1 MB</option>
-                            <option value={5}>5 MB</option>
-                            <option value={10}>10 MB (Standar)</option>
-                            <option value={25}>25 MB</option>
-                            <option value={50}>50 MB</option>
-                            <option value={100}>100 MB</option>
+                            <option value={2}>2 MB</option>
+                            <option value={3}>3 MB</option>
+                            <option value={MAX_VERCEL_UPLOAD_MB}>4 MB (Maks. Vercel)</option>
                           </select>
+                          <p className="text-[10px] text-gray-500 dark:text-white/40 mt-1">
+                            Maksimal {MAX_VERCEL_UPLOAD_MB} MB sesuai batas payload serverless Vercel (4.5 MB).
+                          </p>
                         </div>
 
                         <div>

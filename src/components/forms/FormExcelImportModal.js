@@ -23,6 +23,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import ExcelJS from 'exceljs';
+import { clampMaxUploadMb, MAX_VERCEL_UPLOAD_MB } from '@/lib/fileValidation';
 
 // Mapping helper for question types
 export const QUESTION_TYPE_LABELS = {
@@ -70,7 +71,7 @@ export async function downloadFormQuestionTemplate() {
       { header: 'Kunci Jawaban (Khusus Kuis: A/B/C/D atau Teks)', key: 'correctAnswer', width: 38 },
       { header: 'Pilihan Jawaban (Pisahkan tanda titik koma ; atau koma)', key: 'options', width: 45 },
       { header: 'Format File (Khusus File: all/pdf/image/document/archive/audio_video)', key: 'allowedTypes', width: 42 },
-      { header: 'Batas Ukuran MB (1/5/10/25/50/100)', key: 'maxSizeMb', width: 28 },
+      { header: 'Batas Ukuran MB (1/2/3/4 - Maks. Vercel)', key: 'maxSizeMb', width: 32 },
       { header: 'Maks Jumlah File (1/3/5/10)', key: 'maxFiles', width: 24 },
     ];
 
@@ -192,7 +193,7 @@ export async function downloadFormQuestionTemplate() {
         required: 'YA',
         options: '',
         allowedTypes: 'pdf',
-        maxSizeMb: 10,
+        maxSizeMb: 4,
         maxFiles: 1,
       },
       {
@@ -202,7 +203,7 @@ export async function downloadFormQuestionTemplate() {
         required: 'TIDAK',
         options: '',
         allowedTypes: 'image',
-        maxSizeMb: 5,
+        maxSizeMb: 4,
         maxFiles: 3,
       },
     ];
@@ -306,8 +307,8 @@ export async function downloadFormQuestionTemplate() {
       {
         typeKey: 'file',
         typeName: 'Upload File / Berkas Google Drive',
-        rules: 'Format File: all / pdf / image / document / archive / audio_video.\nBatas Ukuran MB: 1, 5, 10, 25, 50, 100.\nMaks Jumlah File: 1, 3, 5, 10.',
-        example: 'Format File: "pdf, image", Batas Ukuran: 10, Maks File: 2',
+        rules: 'Format File: all / pdf / image / document / archive / audio_video.\nBatas Ukuran MB: 1, 2, 3, 4 (Maks. 4 MB sesuai batas payload Vercel).\nMaks Jumlah File: 1, 3, 5, 10.',
+        example: 'Format File: "pdf, image", Batas Ukuran: 4, Maks File: 2',
       },
     ];
 
@@ -535,8 +536,8 @@ export function parseExcelQuestions(rawMatrix) {
 
     if (type === 'file') {
       qItem.allowedTypes = parseAllowedTypes(allowedTypesRaw);
-      const parsedSize = parseInt(String(maxSizeRaw || '10'), 10);
-      qItem.maxSizeMb = [1, 5, 10, 25, 50, 100].includes(parsedSize) ? parsedSize : 10;
+      const parsedSize = parseInt(String(maxSizeRaw || MAX_VERCEL_UPLOAD_MB), 10);
+      qItem.maxSizeMb = clampMaxUploadMb(parsedSize);
 
       const parsedFiles = parseInt(String(maxFilesRaw || '1'), 10);
       qItem.maxFiles = [1, 3, 5, 10].includes(parsedFiles) ? parsedFiles : 1;

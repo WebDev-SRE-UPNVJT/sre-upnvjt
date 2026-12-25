@@ -92,16 +92,29 @@ export function getAllowedTypesLabel(allowedTypes = []) {
   return labels.length > 0 ? labels.join(', ') : 'Semua Format';
 }
 
+export const MAX_VERCEL_UPLOAD_MB = 4;
+
+/**
+ * Normalisasi batas maksimal ukuran unggahan agar selalu berada pada rentang 1..4 MB
+ * sesuai batas payload Serverless Functions Vercel (4.5 MB).
+ */
+export function clampMaxUploadMb(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return MAX_VERCEL_UPLOAD_MB;
+  return Math.min(Math.max(1, Math.floor(num)), MAX_VERCEL_UPLOAD_MB);
+}
+
 /**
  * Validasi ekstensi dan ukuran file di sisi client & server
  */
-export function validateFileRules(file, allowedTypes = [], maxSizeMb = 10) {
+export function validateFileRules(file, allowedTypes = [], maxSizeMb = MAX_VERCEL_UPLOAD_MB) {
   if (!file) return { valid: false, error: 'File tidak ditemukan' };
 
-  // 1. Validasi Ukuran Maksimal
-  const maxBytes = (maxSizeMb || 10) * 1024 * 1024;
+  // 1. Validasi Ukuran Maksimal (dibatasi maksimal 4 MB sesuai limit Vercel)
+  const effectiveMaxMb = clampMaxUploadMb(maxSizeMb);
+  const maxBytes = effectiveMaxMb * 1024 * 1024;
   if (file.size > maxBytes) {
-    const formattedMax = maxSizeMb >= 1000 ? `${(maxSizeMb / 1000).toFixed(1)} GB` : `${maxSizeMb} MB`;
+    const formattedMax = `${effectiveMaxMb} MB`;
     const actualMb = (file.size / (1024 * 1024)).toFixed(1);
     return {
       valid: false,
