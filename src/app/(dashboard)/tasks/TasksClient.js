@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Plus, Edit2, Trash2, X, Search, CheckCircle2, XCircle,
@@ -8,6 +8,7 @@ import {
   Clock, Check, Eye, ExternalLink, ShieldCheck, ChevronDown, ChevronUp, Filter,
   Download, FileSpreadsheet, Upload, RefreshCw, Crown, Swords, Gamepad2, Puzzle,
   UploadCloud, Link2 as LinkIcon, Lock, Zap, BookOpen, Presentation, CheckSquare,
+  ArrowUpDown, RotateCcw, List, Layers,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
@@ -47,7 +48,7 @@ const EMPTY_TASK = {
   allowLateSubmission: true,
 };
 
-function CustomSelect({ value, onChange, options, icon: Icon, placeholder = "Pilih..." }) {
+function CustomSelect({ value, onChange, options, icon: Icon, placeholder = "Pilih...", align = "left" }) {
   const [isOpen, setIsOpen] = useState(false);
   const selectedOption = options.find(o => o.value === value) || options[0];
 
@@ -56,11 +57,11 @@ function CustomSelect({ value, onChange, options, icon: Icon, placeholder = "Pil
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="h-9 px-3.5 bg-white dark:bg-[#0d1c16] border border-gray-200 dark:border-white/15 rounded-xl text-xs font-bold text-gray-900 dark:text-white flex items-center gap-2 hover:border-primary/50 dark:hover:border-primary/50 transition-all shadow-sm"
+        className="h-9 px-3 bg-white dark:bg-[#0d1c16] border border-gray-200 dark:border-white/15 rounded-xl text-xs font-bold text-gray-900 dark:text-white flex items-center gap-2 hover:border-primary/50 dark:hover:border-primary/50 transition-all shadow-sm cursor-pointer"
       >
-        {Icon && <Icon className="w-4 h-4 text-primary shrink-0" />}
-        <span className="truncate max-w-[170px]">{selectedOption?.label || placeholder}</span>
-        <ChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
+        {Icon && <Icon className="w-3.5 h-3.5 text-primary shrink-0" />}
+        <span className="truncate max-w-[155px]">{selectedOption?.label || placeholder}</span>
+        <ChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 shrink-0 ${isOpen ? "rotate-180" : ""}`} />
       </button>
 
       <AnimatePresence>
@@ -72,7 +73,7 @@ function CustomSelect({ value, onChange, options, icon: Icon, placeholder = "Pil
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -6, scale: 0.95 }}
               transition={{ duration: 0.15 }}
-              className="absolute left-0 top-full mt-1.5 z-40 w-60 py-1.5 bg-white dark:bg-[#0b1712] border border-gray-200 dark:border-white/15 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl"
+              className={`absolute ${align === "right" ? "right-0" : "left-0"} top-full mt-1.5 z-40 w-60 max-h-64 overflow-y-auto py-1.5 bg-white dark:bg-[#0b1712] border border-gray-200 dark:border-white/15 rounded-2xl shadow-2xl backdrop-blur-xl`}
             >
               {options.map(opt => (
                 <button
@@ -82,7 +83,7 @@ function CustomSelect({ value, onChange, options, icon: Icon, placeholder = "Pil
                     onChange(opt.value);
                     setIsOpen(false);
                   }}
-                  className={`w-full px-4 py-2.5 text-left text-xs font-semibold flex items-center justify-between transition-colors ${
+                  className={`w-full px-4 py-2.5 text-left text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                     value === opt.value
                       ? "bg-primary/15 text-primary dark:text-primary-light font-bold"
                       : "text-gray-700 dark:text-white/80 hover:bg-gray-100 dark:hover:bg-white/10"
@@ -119,8 +120,32 @@ export default function TasksClient({ initialTasks, initialSubmissions, availabl
   const [selectedStatusFilter, setSelectedStatusFilter] = useState("ALL");
   const [collapsedTasks, setCollapsedTasks] = useState({});
 
+  // Task List Filter, Sort & View Mode state
+  const [taskCategoryFilter, setTaskCategoryFilter] = useState("ALL"); // "ALL" | "MAIN" | "SIDE"
+  const [taskStatusFilter, setTaskStatusFilter] = useState("ALL"); // "ALL" | "ACTIVE" | "SCHEDULED" | "OVERDUE"
+  const [taskRequiredFilter, setTaskRequiredFilter] = useState("ALL"); // "ALL" | "REQUIRED" | "OPTIONAL"
+  const [taskTypeFilter, setTaskTypeFilter] = useState("ALL"); // "ALL" | "FILE" | "LINK" | "FORM" | "TTS"
+  const [taskModuleFilter, setTaskModuleFilter] = useState("ALL"); // "ALL" | "NONE" | "<id>"
+  const [taskSortBy, setTaskSortBy] = useState("DEADLINE_ASC"); // "DEADLINE_ASC" | "DEADLINE_DESC" | "NEWEST" | "XP_DESC" | "SUBMISSIONS_DESC"
+  const [taskViewMode, setTaskViewMode] = useState("table"); // "table" | "grouped"
+  const [collapsedTaskModules, setCollapsedTaskModules] = useState({});
+
   const toggleTaskCollapse = (taskId) => {
     setCollapsedTasks(prev => ({ ...prev, [taskId]: !prev[taskId] }));
+  };
+
+  const toggleTaskModuleCollapse = (groupKey) => {
+    setCollapsedTaskModules(prev => ({ ...prev, [groupKey]: !prev[groupKey] }));
+  };
+
+  const resetTaskFilters = () => {
+    setSearchQuery("");
+    setTaskCategoryFilter("ALL");
+    setTaskStatusFilter("ALL");
+    setTaskRequiredFilter("ALL");
+    setTaskTypeFilter("ALL");
+    setTaskModuleFilter("ALL");
+    setTaskSortBy("DEADLINE_ASC");
   };
 
   // Task Modal state
@@ -749,12 +774,166 @@ export default function TasksClient({ initialTasks, initialSubmissions, availabl
     }
   };
 
-  const filteredTasks = tasks.filter(t =>
-    (t.title || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (t.introduction || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (t.instructions || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (t.submissionGuidelines || "").toLowerCase().includes(searchQuery.toLowerCase())
+  const getEffectiveSubmissionType = (tk) => {
+    if (tk.submissionType) return String(tk.submissionType).toUpperCase();
+    if (tk.ttsCrosswordId) return "TTS";
+    if (tk.formTemplateId) return "FORM";
+    return "FILE";
+  };
+
+  const getTaskTimeState = (tk) => {
+    if (getTaskPublishState(tk) === "SCHEDULED") return "SCHEDULED";
+    if (tk.deadline && new Date(tk.deadline) < new Date()) return "OVERDUE";
+    return "ACTIVE";
+  };
+
+  const taskStats = useMemo(() => {
+    let main = 0;
+    let side = 0;
+    let active = 0;
+    let scheduled = 0;
+    let overdue = 0;
+
+    tasks.forEach(t => {
+      if ((t.category || "MAIN") === "MAIN") main += 1;
+      else side += 1;
+
+      const state = getTaskTimeState(t);
+      if (state === "SCHEDULED") scheduled += 1;
+      else if (state === "OVERDUE") overdue += 1;
+      else active += 1;
+    });
+
+    return { total: tasks.length, main, side, active, scheduled, overdue };
+  }, [tasks]);
+
+  const moduleFilterOptions = useMemo(() => {
+    const map = new Map();
+    let hasNoModule = false;
+
+    tasks.forEach(t => {
+      if (t.pptModule?.id) {
+        if (!map.has(String(t.pptModule.id))) {
+          map.set(String(t.pptModule.id), t.pptModule.title);
+        }
+      } else if (t.pptModuleId) {
+        const mod = availablePptModules.find(m => String(m.id) === String(t.pptModuleId));
+        if (mod && !map.has(String(mod.id))) {
+          map.set(String(mod.id), mod.title);
+        }
+      } else {
+        hasNoModule = true;
+      }
+    });
+
+    const opts = [{ value: "ALL", label: "Semua Modul" }];
+    map.forEach((title, id) => {
+      opts.push({ value: id, label: title });
+    });
+    if (hasNoModule && map.size > 0) {
+      opts.push({ value: "NONE", label: "Tanpa Modul Materi" });
+    }
+    return opts;
+  }, [tasks, availablePptModules]);
+
+  const hasActiveTaskFilters = Boolean(
+    searchQuery.trim() ||
+    taskCategoryFilter !== "ALL" ||
+    taskStatusFilter !== "ALL" ||
+    taskRequiredFilter !== "ALL" ||
+    taskTypeFilter !== "ALL" ||
+    taskModuleFilter !== "ALL" ||
+    taskSortBy !== "DEADLINE_ASC"
   );
+
+  const filteredTasks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    const filtered = tasks.filter(t => {
+      if (q) {
+        const matchesSearch =
+          (t.title || "").toLowerCase().includes(q) ||
+          (t.introduction || "").toLowerCase().includes(q) ||
+          (t.instructions || "").toLowerCase().includes(q) ||
+          (t.submissionGuidelines || "").toLowerCase().includes(q) ||
+          (t.pptModule?.title || "").toLowerCase().includes(q);
+        if (!matchesSearch) return false;
+      }
+
+      if (taskCategoryFilter !== "ALL" && (t.category || "MAIN") !== taskCategoryFilter) {
+        return false;
+      }
+
+      if (taskStatusFilter !== "ALL" && getTaskTimeState(t) !== taskStatusFilter) {
+        return false;
+      }
+
+      if (taskRequiredFilter === "REQUIRED" && t.isRequired === false) return false;
+      if (taskRequiredFilter === "OPTIONAL" && t.isRequired !== false) return false;
+
+      if (taskTypeFilter !== "ALL" && getEffectiveSubmissionType(t) !== taskTypeFilter) {
+        return false;
+      }
+
+      if (taskModuleFilter === "NONE") {
+        if (t.pptModule?.id || t.pptModuleId) return false;
+      } else if (taskModuleFilter !== "ALL") {
+        const modId = t.pptModule?.id ?? t.pptModuleId;
+        if (String(modId) !== String(taskModuleFilter)) return false;
+      }
+
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      switch (taskSortBy) {
+        case "DEADLINE_DESC":
+          return new Date(b.deadline || 0).getTime() - new Date(a.deadline || 0).getTime();
+        case "NEWEST":
+          return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+        case "XP_DESC":
+          return (b.rewardXp || 0) - (a.rewardXp || 0);
+        case "SUBMISSIONS_DESC":
+          return (b.submissionCount || 0) - (a.submissionCount || 0);
+        case "DEADLINE_ASC":
+        default:
+          return new Date(a.deadline || 0).getTime() - new Date(b.deadline || 0).getTime();
+      }
+    });
+  }, [tasks, searchQuery, taskCategoryFilter, taskStatusFilter, taskRequiredFilter, taskTypeFilter, taskModuleFilter, taskSortBy]);
+
+  const groupedFilteredTasks = useMemo(() => {
+    const groupsMap = new Map();
+    const ungrouped = [];
+
+    filteredTasks.forEach(t => {
+      const modId = t.pptModule?.id ?? t.pptModuleId;
+      if (modId) {
+        const key = String(modId);
+        if (!groupsMap.has(key)) {
+          const title =
+            t.pptModule?.title ||
+            availablePptModules.find(m => String(m.id) === key)?.title ||
+            `Modul #${key}`;
+          groupsMap.set(key, { key, title, isModule: true, tasks: [] });
+        }
+        groupsMap.get(key).tasks.push(t);
+      } else {
+        ungrouped.push(t);
+      }
+    });
+
+    const list = Array.from(groupsMap.values());
+    if (ungrouped.length > 0) {
+      list.push({
+        key: "NONE",
+        title: "Tanpa Modul Materi",
+        isModule: false,
+        tasks: ungrouped,
+      });
+    }
+    return list;
+  }, [filteredTasks, availablePptModules]);
 
   const filteredSubmissions = submissions.filter(s => {
     const matchesSearch =
@@ -859,191 +1038,435 @@ export default function TasksClient({ initialTasks, initialSubmissions, availabl
       </div>
 
       {/* Tab: Tasks */}
-      {activeTab === "tasks" && (
-        <div className="bg-white/40 dark:bg-white/[0.02] border border-gray-200/50 dark:border-white/10 rounded-3xl overflow-hidden backdrop-blur-xl shadow-lg">
-          <div className="overflow-x-auto w-full">
-            <table className="w-full min-w-[900px] text-left">
-              <thead className="border-b border-gray-200/50 dark:border-white/10 bg-gray-50/50 dark:bg-white/[0.02]">
-                <tr>
-                  {["Nama Tugas", "Tenggat Waktu", "XP Reward", "Submisi", "Aksi"].map(h => (
-                    <th key={h} className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500 dark:text-white/40">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-white/5">
-                <AnimatePresence>
-                  {filteredTasks.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-20 text-center">
-                        <div className="flex flex-col items-center gap-3 text-gray-500 dark:text-white/30">
-                          <FolderKanban className="w-10 h-10" />
-                          <p className="font-medium">Belum ada tugas dibuat</p>
-                        </div>
-                      </td>
-                    </tr>
-                  ) : filteredTasks.map(tk => (
-                    <tr key={tk.id} className="hover:bg-white/60 dark:hover:bg-white/[0.03] transition-all">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2 flex-wrap mb-1.5">
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
-                            (tk.category || "MAIN") === "MAIN"
-                              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25"
-                              : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25"
-                          }`}>
-                            {(tk.category || "MAIN") === "MAIN" ? (
-                              <><Crown className="w-3 h-3 text-amber-500" /> Main Quest</>
-                            ) : (
-                              <><Swords className="w-3 h-3 text-emerald-500" /> Side Quest</>
-                            )}
-                          </span>
+      {activeTab === "tasks" && (() => {
+        const renderTaskRow = (tk) => {
+          const isOverdue = tk.deadline && new Date(tk.deadline) < new Date();
+          const isScheduled = getTaskPublishState(tk) === "SCHEDULED";
+          const effectiveType = getEffectiveSubmissionType(tk);
+          return (
+            <tr key={tk.id} className="hover:bg-white/60 dark:hover:bg-white/[0.03] transition-all">
+              <td className="px-6 py-4">
+                <div className="flex items-center gap-2 flex-wrap mb-1.5">
+                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
+                    (tk.category || "MAIN") === "MAIN"
+                      ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25"
+                      : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25"
+                  }`}>
+                    {(tk.category || "MAIN") === "MAIN" ? (
+                      <><Crown className="w-3 h-3 text-amber-500" /> Main Quest</>
+                    ) : (
+                      <><Swords className="w-3 h-3 text-emerald-500" /> Side Quest</>
+                    )}
+                  </span>
 
-                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold ${
-                            tk.isRequired !== false
-                              ? "bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
-                              : "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
-                          }`}>
-                            {tk.isRequired !== false ? "Wajib" : "Opsional"}
-                          </span>
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold ${
+                    tk.isRequired !== false
+                      ? "bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
+                      : "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
+                  }`}>
+                    {tk.isRequired !== false ? "Wajib" : "Opsional"}
+                  </span>
 
-                          {tk.submissionType === "TTS" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 text-[10px] font-bold">
-                              <Gamepad2 className="w-3 h-3" /> TTS Game
-                            </span>
-                          )}
+                  {effectiveType === "TTS" && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 text-[10px] font-bold">
+                      <Gamepad2 className="w-3 h-3" /> TTS Game
+                    </span>
+                  )}
 
-                          {tk.submissionType === "FORM" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20 text-[10px] font-bold">
-                              <FileSpreadsheet className="w-3 h-3" /> Form
-                            </span>
-                          )}
+                  {effectiveType === "FORM" && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20 text-[10px] font-bold">
+                      <FileSpreadsheet className="w-3 h-3" /> Form
+                    </span>
+                  )}
 
-                          {tk.pptModule && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[10px] font-bold max-w-[200px] truncate" title={`Modul Materi: ${tk.pptModule.title}`}>
-                              <Presentation className="w-3 h-3 shrink-0" /> <span className="truncate">{tk.pptModule.title}</span>
-                            </span>
-                          )}
+                  {effectiveType === "LINK" && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 text-[10px] font-bold">
+                      <LinkIcon className="w-3 h-3" /> Link
+                    </span>
+                  )}
 
-                          {tk.allowLateSubmission === false && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-[10px] font-bold" title="Submisi otomatis ditutup saat tenggat waktu berakhir">
-                              <Clock className="w-3 h-3" /> Strict DL
-                            </span>
-                          )}
-                        </div>
-                        <div className="font-bold text-gray-900 dark:text-white text-sm">{tk.title}</div>
-                        <span className="text-xs text-gray-400 dark:text-white/30 line-clamp-1 mt-0.5 max-w-[320px]">
-                          {(tk.introduction || tk.instructions || tk.submissionGuidelines || "").replace(/<[^>]*>?/gm, "").trim() || "Tidak ada deskripsi"}
+                  {taskViewMode === "table" && tk.pptModule && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[10px] font-bold max-w-[200px] truncate" title={`Modul Materi: ${tk.pptModule.title}`}>
+                      <Presentation className="w-3 h-3 shrink-0" /> <span className="truncate">{tk.pptModule.title}</span>
+                    </span>
+                  )}
+
+                  {tk.allowLateSubmission === false && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-[10px] font-bold" title="Submisi otomatis ditutup saat tenggat waktu berakhir">
+                      <Clock className="w-3 h-3" /> Strict DL
+                    </span>
+                  )}
+                </div>
+                <div className="font-bold text-gray-900 dark:text-white text-sm">{tk.title}</div>
+                <span className="text-xs text-gray-400 dark:text-white/30 line-clamp-1 mt-0.5 max-w-[320px]">
+                  {(tk.introduction || tk.instructions || tk.submissionGuidelines || "").replace(/<[^>]*>?/gm, "").trim() || "Tidak ada deskripsi"}
+                </span>
+                {tk.folderId && (
+                  <div className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-[10px] font-mono font-bold">
+                    GDrive: {tk.folderId}
+                  </div>
+                )}
+              </td>
+              <td className="px-6 py-4 text-sm text-gray-500 dark:text-white/60">
+                <div className="flex flex-col items-start gap-1.5">
+                  {isScheduled && tk.publishedAt && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <span>Rilis: {formatJakartaDisplay(tk.publishedAt)} WIB</span>
+                    </span>
+                  )}
+                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                    isOverdue
+                      ? "bg-red-500/10 text-red-500 border border-red-500/20"
+                      : "text-gray-500 dark:text-white/60"
+                  }`}>
+                    <Calendar className={`w-3.5 h-3.5 ${isOverdue ? "text-red-500" : "text-primary"}`} />
+                    <span>
+                      {formatJakartaDisplay(tk.deadline)} WIB
+                    </span>
+                    {isOverdue && (
+                      <span className="ml-1 text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-red-500 text-white">
+                        Berakhir
+                      </span>
+                    )}
+                  </span>
+                </div>
+              </td>
+              <td className="px-6 py-4">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-500/10 text-amber-500 border border-amber-500/20 text-xs font-bold">
+                    <Award className="w-3.5 h-3.5" /> +{tk.rewardXp} XP
+                  </span>
+                  {parseBool(tk.enableSpeedBonus, true) && (
+                    <span
+                      title="Bonus Kecepatan Aktif (+1 s/d +10 XP jika submit sebelum deadline)"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-[10px] font-bold"
+                    >
+                      <Zap className="w-3 h-3 text-blue-500" /> +Bonus
+                    </span>
+                  )}
+                </div>
+              </td>
+              <td className="px-6 py-4 text-sm font-semibold text-gray-600 dark:text-white/70">
+                {tk.submissionCount || 0} Submisi
+              </td>
+              <td className="px-6 py-4">
+                <div className="flex items-center gap-2">
+                  {tk.spreadsheetUrl ? (
+                    <a
+                      href={tk.spreadsheetUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Buka Google Spreadsheet Realtime"
+                      className="w-8 h-8 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/20 transition-all hover:scale-105"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-500" />
+                    </a>
+                  ) : canUpdate ? (
+                    <button
+                      type="button"
+                      onClick={() => handleConnectSheet(tk)}
+                      disabled={connectingSheetId === tk.id}
+                      title="Hubungkan Google Spreadsheet (Auto-Sync Realtime)"
+                      className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-white/5 hover:bg-emerald-500/15 text-gray-400 hover:text-emerald-500 flex items-center justify-center transition-all cursor-pointer"
+                    >
+                      {connectingSheetId === tk.id ? (
+                        <div className="w-3.5 h-3.5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                      ) : (
+                        <FileSpreadsheet className="w-4 h-4" />
+                      )}
+                    </button>
+                  ) : null}
+
+                  {canUpdate && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenTaskModal(tk)}
+                      title="Edit tugas"
+                      className="w-8 h-8 rounded-lg bg-white dark:bg-white/5 border border-transparent hover:border-gray-200 dark:border-white/10 text-gray-500 dark:text-white/70 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-white/10 transition-all cursor-pointer"
+                    >
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                  )}
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => { setTargetTask(tk); setTaskDelModal(true); }}
+                      title="Hapus tugas"
+                      className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-transparent hover:border-red-500/20 text-red-400 flex items-center justify-center transition-all cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </td>
+            </tr>
+          );
+        };
+
+        return (
+          <div className="space-y-4">
+            {/* Filter & Display Controls */}
+            <div className="relative z-20 bg-white/60 dark:bg-white/[0.02] p-4 rounded-2xl border border-gray-200/60 dark:border-white/10 space-y-3.5">
+              {/* Row 1: Quick Category Pills + View Mode Toggle */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+                  {[
+                    { value: "ALL", label: "Semua", count: taskStats.total },
+                    { value: "MAIN", label: "Main Quest", count: taskStats.main, icon: Crown },
+                    { value: "SIDE", label: "Side Quest", count: taskStats.side, icon: Swords },
+                  ].map(item => {
+                    const Icon = item.icon;
+                    const active = taskCategoryFilter === item.value;
+                    return (
+                      <button
+                        key={item.value}
+                        type="button"
+                        onClick={() => setTaskCategoryFilter(item.value)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all whitespace-nowrap cursor-pointer ${
+                          active
+                            ? "bg-primary text-[#050e0a] border-primary shadow-sm"
+                            : "bg-white dark:bg-[#0d1c16] text-gray-600 dark:text-white/70 border-gray-200 dark:border-white/10 hover:border-primary/40 hover:text-gray-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {Icon && <Icon className="w-3.5 h-3.5 shrink-0" />}
+                        <span>{item.label}</span>
+                        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black leading-none ${
+                          active
+                            ? "bg-black/15 text-[#050e0a]"
+                            : "bg-gray-100 dark:bg-white/10 text-gray-500 dark:text-white/60"
+                        }`}>
+                          {item.count}
                         </span>
-                        {tk.folderId && (
-                          <div className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-[10px] font-mono font-bold">
-                            GDrive: {tk.folderId}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Display Mode Toggle */}
+                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-gray-100 dark:bg-white/[0.04] border border-gray-200 dark:border-white/10 w-fit shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setTaskViewMode("table")}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      taskViewMode === "table"
+                        ? "bg-white dark:bg-white/10 text-gray-900 dark:text-white shadow-sm"
+                        : "text-gray-500 dark:text-white/50 hover:text-gray-900 dark:hover:text-white"
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5" />
+                    <span>Tabel</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTaskViewMode("grouped")}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      taskViewMode === "grouped"
+                        ? "bg-white dark:bg-white/10 text-gray-900 dark:text-white shadow-sm"
+                        : "text-gray-500 dark:text-white/50 hover:text-gray-900 dark:hover:text-white"
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>Per Modul</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Row 2: Detailed Filters + Sort + Reset */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-gray-200/60 dark:border-white/5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <CustomSelect
+                    value={taskStatusFilter}
+                    onChange={setTaskStatusFilter}
+                    icon={Clock}
+                    options={[
+                      { value: "ALL", label: "Semua Status" },
+                      { value: "ACTIVE", label: `Aktif (${taskStats.active})` },
+                      { value: "SCHEDULED", label: `Terjadwal (${taskStats.scheduled})` },
+                      { value: "OVERDUE", label: `Berakhir (${taskStats.overdue})` },
+                    ]}
+                  />
+
+                  <CustomSelect
+                    value={taskRequiredFilter}
+                    onChange={setTaskRequiredFilter}
+                    icon={ShieldCheck}
+                    options={[
+                      { value: "ALL", label: "Semua Sifat" },
+                      { value: "REQUIRED", label: "Wajib" },
+                      { value: "OPTIONAL", label: "Opsional" },
+                    ]}
+                  />
+
+                  <CustomSelect
+                    value={taskTypeFilter}
+                    onChange={setTaskTypeFilter}
+                    icon={Filter}
+                    options={[
+                      { value: "ALL", label: "Semua Tipe" },
+                      { value: "FILE", label: "Upload File" },
+                      { value: "LINK", label: "Link / URL" },
+                      { value: "FORM", label: "Form" },
+                      { value: "TTS", label: "TTS Game" },
+                    ]}
+                  />
+
+                  {moduleFilterOptions.length > 1 && (
+                    <CustomSelect
+                      value={taskModuleFilter}
+                      onChange={setTaskModuleFilter}
+                      icon={Presentation}
+                      options={moduleFilterOptions}
+                    />
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 ml-auto">
+                  <span className="text-xs font-semibold text-gray-500 dark:text-white/50 whitespace-nowrap">
+                    {filteredTasks.length} dari {tasks.length} tugas
+                  </span>
+
+                  <CustomSelect
+                    value={taskSortBy}
+                    onChange={setTaskSortBy}
+                    icon={ArrowUpDown}
+                    align="right"
+                    options={[
+                      { value: "DEADLINE_ASC", label: "Deadline Terdekat" },
+                      { value: "DEADLINE_DESC", label: "Deadline Terjauh" },
+                      { value: "NEWEST", label: "Terbaru Dibuat" },
+                      { value: "XP_DESC", label: "XP Tertinggi" },
+                      { value: "SUBMISSIONS_DESC", label: "Submisi Terbanyak" },
+                    ]}
+                  />
+
+                  {hasActiveTaskFilters && (
+                    <button
+                      type="button"
+                      onClick={resetTaskFilters}
+                      className="h-9 px-3 rounded-xl border border-gray-200 dark:border-white/15 bg-white dark:bg-[#0d1c16] text-xs font-bold text-gray-600 dark:text-white/70 hover:text-red-600 dark:hover:text-red-400 hover:border-red-300 dark:hover:border-red-500/30 inline-flex items-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Content Area: Empty State / Table / Grouped by Module */}
+            {filteredTasks.length === 0 ? (
+              <div className="relative z-10 bg-white/40 dark:bg-white/[0.02] border border-gray-200/50 dark:border-white/10 rounded-3xl py-16 px-6 text-center shadow-sm">
+                <div className="flex flex-col items-center gap-3 text-gray-500 dark:text-white/40">
+                  <FolderKanban className="w-10 h-10" />
+                  <p className="font-bold text-sm text-gray-900 dark:text-white">
+                    {tasks.length === 0 ? "Belum ada tugas dibuat" : "Tidak ada tugas yang cocok dengan filter"}
+                  </p>
+                  {tasks.length > 0 && hasActiveTaskFilters && (
+                    <button
+                      type="button"
+                      onClick={resetTaskFilters}
+                      className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/30 text-primary text-xs font-bold transition-all cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Reset Semua Filter
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : taskViewMode === "table" ? (
+              <div className="relative z-10 bg-white/40 dark:bg-white/[0.02] border border-gray-200/50 dark:border-white/10 rounded-3xl overflow-hidden shadow-lg">
+                <div className="overflow-x-auto w-full">
+                  <table className="w-full min-w-[900px] text-left">
+                    <thead className="border-b border-gray-200/50 dark:border-white/10 bg-gray-50/50 dark:bg-white/[0.02]">
+                      <tr>
+                        {["Nama Tugas", "Tenggat Waktu", "XP Reward", "Submisi", "Aksi"].map(h => (
+                          <th key={h} className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500 dark:text-white/40">
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-white/5">
+                      {filteredTasks.map(renderTaskRow)}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              <div className="relative z-10 space-y-4">
+                {groupedFilteredTasks.map(group => {
+                  const isCollapsed = Boolean(collapsedTaskModules[group.key]);
+                  const mainCount = group.tasks.filter(t => (t.category || "MAIN") === "MAIN").length;
+                  const sideCount = group.tasks.length - mainCount;
+                  const totalSubs = group.tasks.reduce((sum, t) => sum + (t.submissionCount || 0), 0);
+
+                  return (
+                    <div
+                      key={group.key}
+                      className="bg-white/40 dark:bg-white/[0.02] border border-gray-200/50 dark:border-white/10 rounded-3xl overflow-hidden shadow-md"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleTaskModuleCollapse(group.key)}
+                        className="w-full px-5 py-4 bg-gray-50/70 dark:bg-white/[0.03] border-b border-gray-200/50 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-gray-100/70 dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                            {group.isModule ? <Presentation className="w-4 h-4" /> : <FolderKanban className="w-4 h-4" />}
                           </div>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 text-sm text-gray-500 dark:text-white/60">
-                        {(() => {
-                          const isOverdue = tk.deadline && new Date(tk.deadline) < new Date();
-                          const isScheduled = getTaskPublishState(tk) === "SCHEDULED";
-                          return (
-                            <div className="flex flex-col items-start gap-1.5">
-                              {isScheduled && tk.publishedAt && (
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25">
-                                  <Clock className="w-3.5 h-3.5 shrink-0" />
-                                  <span>Rilis: {formatJakartaDisplay(tk.publishedAt)} WIB</span>
-                                </span>
-                              )}
-                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${
-                                isOverdue 
-                                  ? "bg-red-500/10 text-red-500 border border-red-500/20" 
-                                  : "text-gray-500 dark:text-white/60"
-                              }`}>
-                                <Calendar className={`w-3.5 h-3.5 ${isOverdue ? "text-red-500" : "text-primary"}`} />
-                                <span>
-                                  {formatJakartaDisplay(tk.deadline)} WIB
-                                </span>
-                                {isOverdue && (
-                                  <span className="ml-1 text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-red-500 text-white">
-                                    Berakhir
-                                  </span>
-                                )}
-                              </span>
-                            </div>
-                          );
-                        })()}
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-500/10 text-amber-500 border border-amber-500/20 text-xs font-bold">
-                            <Award className="w-3.5 h-3.5" /> +{tk.rewardXp} XP
-                          </span>
-                          {parseBool(tk.enableSpeedBonus, true) && (
-                            <span
-                              title="Bonus Kecepatan Aktif (+1 s/d +10 XP jika submit sebelum deadline)"
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-[10px] font-bold"
-                            >
-                              <Zap className="w-3 h-3 text-blue-500" /> +Bonus
+                          <div className="min-w-0">
+                            <h3 className="font-bold text-sm text-gray-900 dark:text-white truncate">
+                              {group.title}
+                            </h3>
+                            <p className="text-xs text-gray-500 dark:text-white/50">
+                              {group.tasks.length} tugas · {totalSubs} total submisi
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                          {mainCount > 0 && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25 text-[10px] font-bold">
+                              {mainCount} Main
                             </span>
                           )}
+                          {sideCount > 0 && (
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 text-[10px] font-bold">
+                              {sideCount} Side
+                            </span>
+                          )}
+                          <span className="p-1 rounded-lg bg-gray-200/60 dark:bg-white/5 text-gray-500 dark:text-white/60">
+                            {isCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+                          </span>
                         </div>
-                      </td>
-                      <td className="px-6 py-4 text-sm font-semibold text-gray-600 dark:text-white/70">
-                        {tk.submissionCount || 0} Submisi
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          {tk.spreadsheetUrl ? (
-                            <a
-                              href={tk.spreadsheetUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              title="Buka Google Spreadsheet Realtime"
-                              className="w-8 h-8 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/20 transition-all hover:scale-105"
-                            >
-                              <FileSpreadsheet className="w-4 h-4 text-emerald-500" />
-                            </a>
-                          ) : canUpdate ? (
-                            <button
-                              type="button"
-                              onClick={() => handleConnectSheet(tk)}
-                              disabled={connectingSheetId === tk.id}
-                              title="Hubungkan Google Spreadsheet (Auto-Sync Realtime)"
-                              className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-white/5 hover:bg-emerald-500/15 text-gray-400 hover:text-emerald-500 flex items-center justify-center transition-all"
-                            >
-                              {connectingSheetId === tk.id ? (
-                                <div className="w-3.5 h-3.5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-                              ) : (
-                                <FileSpreadsheet className="w-4 h-4" />
-                              )}
-                            </button>
-                          ) : null}
+                      </button>
 
-                          {canUpdate && (
-                            <button
-                              onClick={() => handleOpenTaskModal(tk)}
-                              className="w-8 h-8 rounded-lg bg-white dark:bg-white/5 border border-transparent hover:border-gray-200 dark:border-white/10 text-gray-500 dark:text-white/70 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-white/10 transition-all"
-                            >
-                              <Edit2 className="w-4 h-4" />
-                            </button>
-                          )}
-                          {canDelete && (
-                            <button
-                              onClick={() => { setTargetTask(tk); setTaskDelModal(true); }}
-                              className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-transparent hover:border-red-500/20 text-red-400 flex items-center justify-center transition-all"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
+                      {!isCollapsed && (
+                        <div className="overflow-x-auto w-full">
+                          <table className="w-full min-w-[900px] text-left">
+                            <thead className="border-b border-gray-200/50 dark:border-white/10 bg-gray-50/30 dark:bg-white/[0.01]">
+                              <tr>
+                                {["Nama Tugas", "Tenggat Waktu", "XP Reward", "Submisi", "Aksi"].map(h => (
+                                  <th key={h} className="px-6 py-3 text-[11px] font-bold uppercase tracking-widest text-gray-500 dark:text-white/40">
+                                    {h}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 dark:divide-white/5">
+                              {group.tasks.map(renderTaskRow)}
+                            </tbody>
+                          </table>
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </AnimatePresence>
-              </tbody>
-            </table>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Tab: Submissions */}
       {activeTab === "submissions" && (
