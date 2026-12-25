@@ -77,8 +77,8 @@ export default function MemberNavbarClient({ user, profile }) {
     <>
       <nav
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled
-            ? "bg-white/80 dark:bg-[#07130e]/80 border-b border-slate-200 dark:border-white/5 backdrop-blur-md shadow-xl"
-            : "bg-white/40 dark:bg-[#07130e]/40 border-b border-transparent backdrop-blur-md"
+          ? "bg-white/80 dark:bg-[#07130e]/80 border-b border-slate-200 dark:border-white/5 backdrop-blur-md shadow-xl"
+          : "bg-white/40 dark:bg-[#07130e]/40 border-b border-transparent backdrop-blur-md"
           }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -111,8 +111,8 @@ export default function MemberNavbarClient({ user, profile }) {
               <Link
                 href="/member"
                 className={`px-4 py-2 rounded-xl text-sm font-bold tracking-wide transition-all duration-300 ${pathname === "/member"
-                    ? "bg-primary/10 text-primary border border-primary/20"
-                    : "text-slate-500 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 border border-transparent"
+                  ? "bg-primary/10 text-primary border border-primary/20"
+                  : "text-slate-500 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 border border-transparent"
                   }`}
               >
                 {t("member_nav.home") || "Beranda"}
@@ -123,9 +123,9 @@ export default function MemberNavbarClient({ user, profile }) {
                 <button
                   onClick={() => setAcademicDropdownOpen(!academicDropdownOpen)}
                   className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold tracking-wide transition-all duration-300 border ${pathname.startsWith("/member/literatur") ||
-                      pathname.startsWith("/member/materi")
-                      ? "bg-primary/10 text-primary border-primary/20"
-                      : "text-slate-500 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 border-transparent"
+                    pathname.startsWith("/member/materi")
+                    ? "bg-primary/10 text-primary border-primary/20"
+                    : "text-slate-500 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 border-transparent"
                     }`}
                 >
                   {t("member_nav.academic") || "Akademik"}
@@ -145,8 +145,8 @@ export default function MemberNavbarClient({ user, profile }) {
                       <Link
                         href="/member/literatur"
                         className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${pathname.startsWith("/member/literatur")
-                            ? "bg-primary/20 text-primary"
-                            : "text-slate-500 dark:text-white/60 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white"
+                          ? "bg-primary/20 text-primary"
+                          : "text-slate-500 dark:text-white/60 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white"
                           }`}
                       >
                         <BookOpen className="w-4 h-4" />
@@ -155,8 +155,8 @@ export default function MemberNavbarClient({ user, profile }) {
                       <Link
                         href="/member/quiz"
                         className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${pathname.startsWith("/member/quiz")
-                            ? "bg-primary/20 text-primary"
-                            : "text-slate-500 dark:text-white/60 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white"
+                          ? "bg-primary/20 text-primary"
+                          : "text-slate-500 dark:text-white/60 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white"
                           }`}
                       >
                         <Award className="w-4 h-4" />
@@ -165,8 +165,8 @@ export default function MemberNavbarClient({ user, profile }) {
                       <Link
                         href="/member/materi"
                         className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${pathname.startsWith("/member/materi")
-                            ? "bg-primary/20 text-primary"
-                            : "text-slate-500 dark:text-white/60 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white"
+                          ? "bg-primary/20 text-primary"
+                          : "text-slate-500 dark:text-white/60 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white"
                           }`}
                       >
                         <FolderKanban className="w-4 h-4" />
@@ -185,8 +185,8 @@ export default function MemberNavbarClient({ user, profile }) {
                     key={link.href}
                     href={link.href}
                     className={`px-4 py-2 rounded-xl text-sm font-bold tracking-wide transition-all duration-300 ${isActive
-                        ? "bg-primary/10 text-primary border border-primary/20"
-                        : "text-slate-500 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 border border-transparent"
+                      ? "bg-primary/10 text-primary border border-primary/20"
+                      : "text-slate-500 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 border border-transparent"
                       }`}
                   >
                     {link.name}
@@ -377,8 +377,8 @@ export default function MemberNavbarClient({ user, profile }) {
                         onClick={() => setIsOpen(false)}
                         aria-current={isActive ? "page" : undefined}
                         className={`relative flex flex-col items-center justify-center h-[52px] rounded-2xl transition-colors duration-200 ${isActive
-                            ? "text-emerald-700 dark:text-emerald-300"
-                            : "text-slate-400 dark:text-white/45 hover:text-slate-700 dark:hover:text-white/80"
+                          ? "text-emerald-700 dark:text-emerald-300"
+                          : "text-slate-400 dark:text-white/45 hover:text-slate-700 dark:hover:text-white/80"
                           }`}
                       >
                         {isActive && (
@@ -405,8 +405,8 @@ export default function MemberNavbarClient({ user, profile }) {
                         onClick={() => setIsOpen(false)}
                         aria-current={isActive ? "page" : undefined}
                         className={`relative flex flex-col items-center justify-center h-[52px] rounded-2xl transition-colors duration-200 ${isActive
-                            ? "text-emerald-700 dark:text-emerald-300"
-                            : "text-slate-400 dark:text-white/45 hover:text-slate-700 dark:hover:text-white/80"
+                          ? "text-emerald-700 dark:text-emerald-300"
+                          : "text-slate-400 dark:text-white/45 hover:text-slate-700 dark:hover:text-white/80"
                           }`}
                       >
                         {isActive && (
@@ -439,8 +439,8 @@ export default function MemberNavbarClient({ user, profile }) {
                           whileTap={{ scale: 0.9 }}
                           transition={{ type: "spring", stiffness: 500, damping: 28 }}
                           className={`-mt-8 mb-1 relative flex items-center justify-center w-[54px] h-[54px] rounded-full bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-600 text-white transition-all duration-300 ${isActive
-                              ? "ring-[4px] ring-emerald-400/40 dark:ring-emerald-400/35 shadow-[0_12px_30px_-2px_rgba(16,185,129,0.7)] scale-[1.05]"
-                              : "ring-[4px] ring-white/95 dark:ring-[#07130e]/95 shadow-[0_10px_24px_-4px_rgba(16,185,129,0.5)] group-hover:scale-[1.04]"
+                            ? "ring-[4px] ring-emerald-400/40 dark:ring-emerald-400/35 shadow-[0_12px_30px_-2px_rgba(16,185,129,0.7)] scale-[1.05]"
+                            : "ring-[4px] ring-white/95 dark:ring-[#07130e]/95 shadow-[0_10px_24px_-4px_rgba(16,185,129,0.5)] group-hover:scale-[1.04]"
                             }`}
                         >
                           <div className="pointer-events-none absolute inset-1 rounded-full border border-white/25" />
@@ -448,8 +448,8 @@ export default function MemberNavbarClient({ user, profile }) {
                         </motion.div>
                         <span
                           className={`text-[9.5px] leading-none tracking-tight whitespace-nowrap transition-colors ${isActive
-                              ? "font-extrabold text-emerald-700 dark:text-emerald-300"
-                              : "font-bold text-slate-500 dark:text-white/60 group-hover:text-emerald-600 dark:group-hover:text-emerald-400"
+                            ? "font-extrabold text-emerald-700 dark:text-emerald-300"
+                            : "font-bold text-slate-500 dark:text-white/60 group-hover:text-emerald-600 dark:group-hover:text-emerald-400"
                             }`}
                         >
                           Leaderboard
@@ -467,8 +467,8 @@ export default function MemberNavbarClient({ user, profile }) {
                         onClick={() => setIsOpen(false)}
                         aria-current={isActive ? "page" : undefined}
                         className={`relative flex flex-col items-center justify-center h-[52px] rounded-2xl transition-colors duration-200 ${isActive
-                            ? "text-emerald-700 dark:text-emerald-300"
-                            : "text-slate-400 dark:text-white/45 hover:text-slate-700 dark:hover:text-white/80"
+                          ? "text-emerald-700 dark:text-emerald-300"
+                          : "text-slate-400 dark:text-white/45 hover:text-slate-700 dark:hover:text-white/80"
                           }`}
                       >
                         {isActive && (
@@ -503,8 +503,8 @@ export default function MemberNavbarClient({ user, profile }) {
                         aria-expanded={isOpen}
                         aria-label="More menu"
                         className={`relative flex flex-col items-center justify-center h-[52px] rounded-2xl transition-colors duration-200 cursor-pointer ${isMoreActive
-                            ? "text-emerald-700 dark:text-emerald-300"
-                            : "text-slate-400 dark:text-white/45 hover:text-slate-700 dark:hover:text-white/80"
+                          ? "text-emerald-700 dark:text-emerald-300"
+                          : "text-slate-400 dark:text-white/45 hover:text-slate-700 dark:hover:text-white/80"
                           }`}
                       >
                         {isMoreActive && (
@@ -609,8 +609,8 @@ export default function MemberNavbarClient({ user, profile }) {
                           href={link.href}
                           onClick={() => setIsOpen(false)}
                           className={`flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl border text-xs font-bold transition-all ${isActive
-                              ? "bg-primary/10 border-primary/25 text-primary"
-                              : "bg-slate-50 dark:bg-white/[0.03] border-slate-200/70 dark:border-white/5 text-slate-700 dark:text-white/80 hover:bg-slate-100 dark:hover:bg-white/5"
+                            ? "bg-primary/10 border-primary/25 text-primary"
+                            : "bg-slate-50 dark:bg-white/[0.03] border-slate-200/70 dark:border-white/5 text-slate-700 dark:text-white/80 hover:bg-slate-100 dark:hover:bg-white/5"
                             }`}
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
