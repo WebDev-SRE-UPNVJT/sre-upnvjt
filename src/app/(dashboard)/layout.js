@@ -7,7 +7,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   LayoutDashboard, Users, FileText, CheckSquare, Shield,
-  Settings, LogOut, Menu, X, CreditCard, Box, ChevronLeft, ChevronRight, FolderKanban, ClipboardCheck, FolderOpen, Newspaper, Presentation, ShoppingBag, Handshake, Activity, Trophy, Star, Target, ShieldCheck, Link2, BarChart2, Rocket, Grid3X3, UsersRound, BookOpen, History
+  Settings, LogOut, Menu, X, ChevronLeft, ChevronRight, FolderKanban, ClipboardCheck, FolderOpen, Newspaper, Presentation, ShoppingBag, Handshake, Activity, Trophy, Star, Target, ShieldCheck, Link2, BarChart2, Rocket, Grid3X3, UsersRound, BookOpen, History, UserPlus, Calendar, Building2
 } from "lucide-react";
 
 import { hasAccess } from "@/lib/permissions";
@@ -72,47 +72,75 @@ export default function DashboardLayout({ children }) {
 
   const role = session?.user?.roleName;
 
-  const navItems = [
-    { name: t("sidebar.overview"), icon: LayoutDashboard, href: "/dashboard", module: "overview" },
-    
-    // Organization & Team
-    { name: t("sidebar.departments"), icon: FileText, href: "/departments", module: "departments" },
-    { name: t("sidebar.users"), icon: Users, href: "/users", module: "users" },
-    { name: "Riwayat Login (Audit)", icon: History, href: "/dashboard/login-logs", module: "audit_logs" },
-    { name: "Kelompok Mentoring", icon: UsersRound, href: "/groups", module: "groups" },
-    { name: t("sidebar.roles"), icon: Shield, href: "/roles", module: "roles" },
-    { name: "Form Builder", icon: ClipboardCheck, href: "/forms", module: "forms" },
-    { name: "TTS Builder", icon: Grid3X3, href: "/tts", module: "tts" },
-    { name: "Log TTS", icon: Grid3X3, href: "/tts-logs", module: "tts_logs" },
-    
-    // Public & Media
-    { name: t("sidebar.articles") || "Content / Berita", icon: Newspaper, href: "/content", module: "content" },
-    { name: t("sidebar.shortlinks") || "SRE Links (Shortlinks)", icon: Link2, href: "/shortlinks", module: "shortlinks" },
-    { name: t("sidebar.analytics") || "Analytics", icon: BarChart2, href: "/dashboard/analytics", module: "analytics" },
-    { name: "Testimonials", icon: Star, href: "/testimonials", module: "testimonials" },
-    { name: t("sidebar.merch"), icon: ShoppingBag, href: "/merch", module: "merchandise" },
-    { name: t("sidebar.partners"), icon: Handshake, href: "/partners", module: "partners" },
-    { name: "Featured Events", icon: Rocket, href: "/featured-projects", module: "featured-projects" },
-
-    // Member Operations
-    { name: "Literature Bank", icon: FolderOpen, href: "/literature", module: "literature" },
-    { name: "Dokumen Internal", icon: FileText, href: "/documents", module: "documents" },
-    { name: "PPT Modules", icon: Presentation, href: "/ppt", module: "ppt" },
-    { name: "Progres Modul", icon: BookOpen, href: "/module-progress", module: "module_progress" },
-    { name: "Quiz", icon: Target, href: "/quiz", module: "quiz" },
-    { name: "Tasks", icon: FolderKanban, href: "/tasks", module: "tasks" },
-    { name: "Penilaian Submisi", icon: CheckSquare, href: "/submissions", module: "submissions" },
-    { name: "Activities", icon: Activity, href: "/activities", module: "activities" },
-    { name: "Leaderboard", icon: Trophy, href: "/leaderboard", module: "leaderboard" },
-    { name: "Attendance", icon: ShieldCheck, href: "/attendance", module: "attendance" },
-    { name: "Events (Admin)", icon: Activity, href: "/events-admin", module: "events" },
-    { name: "Applications", icon: ShieldCheck, href: "/applications", module: "applications" },
-    
-    // System
-    { name: t("sidebar.settings"), icon: Settings, href: "/settings", module: "settings" },
+  const navGroups = [
+    {
+      key: "main",
+      label: t("sidebar.groups_label.main"),
+      items: [
+        { name: t("sidebar.overview"), icon: LayoutDashboard, href: "/dashboard", module: "overview" },
+        { name: t("sidebar.analytics"), icon: BarChart2, href: "/dashboard/analytics", module: "analytics" },
+      ],
+    },
+    {
+      key: "members",
+      label: t("sidebar.groups_label.members"),
+      items: [
+        { name: t("sidebar.applications"), icon: UserPlus, href: "/applications", module: "applications" },
+        { name: t("sidebar.users"), icon: Users, href: "/users", module: "users" },
+        { name: t("sidebar.groups"), icon: UsersRound, href: "/groups", module: "groups" },
+        { name: t("sidebar.attendance"), icon: ShieldCheck, href: "/attendance", module: "attendance" },
+        { name: t("sidebar.leaderboard"), icon: Trophy, href: "/leaderboard", module: "leaderboard" },
+      ],
+    },
+    {
+      key: "academic",
+      label: t("sidebar.groups_label.academic"),
+      items: [
+        { name: t("sidebar.tasks"), icon: FolderKanban, href: "/tasks", module: "tasks" },
+        { name: t("sidebar.submissions"), icon: CheckSquare, href: "/submissions", module: "submissions" },
+        { name: t("sidebar.ppt"), icon: Presentation, href: "/ppt", module: "ppt" },
+        { name: t("sidebar.module_progress"), icon: BookOpen, href: "/module-progress", module: "module_progress" },
+        { name: t("sidebar.quiz"), icon: Target, href: "/quiz", module: "quiz" },
+        { name: t("sidebar.tts"), icon: Grid3X3, href: "/tts", module: "tts" },
+        { name: t("sidebar.tts_logs"), icon: History, href: "/tts-logs", module: "tts_logs" },
+        { name: t("sidebar.literature"), icon: FolderOpen, href: "/literature", module: "literature" },
+        { name: t("sidebar.documents"), icon: FileText, href: "/documents", module: "documents" },
+      ],
+    },
+    {
+      key: "publication",
+      label: t("sidebar.groups_label.publication"),
+      items: [
+        { name: t("sidebar.activities"), icon: Calendar, href: "/activities", module: "activities" },
+        { name: t("sidebar.events_admin"), icon: Activity, href: "/events-admin", module: "events" },
+        { name: t("sidebar.featured_projects"), icon: Rocket, href: "/featured-projects", module: "featured-projects" },
+        { name: t("sidebar.articles"), icon: Newspaper, href: "/content", module: "content" },
+        { name: t("sidebar.testimonials"), icon: Star, href: "/testimonials", module: "testimonials" },
+        { name: t("sidebar.partners"), icon: Handshake, href: "/partners", module: "partners" },
+        { name: t("sidebar.merch"), icon: ShoppingBag, href: "/merch", module: "merchandise" },
+      ],
+    },
+    {
+      key: "tools",
+      label: t("sidebar.groups_label.tools"),
+      items: [
+        { name: t("sidebar.forms"), icon: ClipboardCheck, href: "/forms", module: "forms" },
+        { name: t("sidebar.shortlinks"), icon: Link2, href: "/shortlinks", module: "shortlinks" },
+      ],
+    },
+    {
+      key: "system",
+      label: t("sidebar.groups_label.system"),
+      items: [
+        { name: t("sidebar.departments"), icon: Building2, href: "/departments", module: "departments" },
+        { name: t("sidebar.roles"), icon: Shield, href: "/roles", module: "roles" },
+        { name: t("sidebar.audit_logs"), icon: History, href: "/dashboard/login-logs", module: "audit_logs" },
+        { name: t("sidebar.settings"), icon: Settings, href: "/settings", module: "settings" },
+      ],
+    },
   ];
 
-  const allowedNavItems = navItems.filter(item => {
+  const canViewNavItem = (item) => {
     if (item.module === "audit_logs") {
       return hasAccess(session?.user, "audit_logs", "read") || hasAccess(session?.user, "users", "read");
     }
@@ -124,11 +152,19 @@ export default function DashboardLayout({ children }) {
       );
     }
     return hasAccess(session?.user, item.module, "read");
-  }).sort((a, b) => {
-    if (a.href === "/dashboard") return -1;
-    if (b.href === "/dashboard") return 1;
-    return a.name.localeCompare(b.name);
-  });
+  };
+
+  const allowedNavGroups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(canViewNavItem),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  const isNavItemActive = (href) => {
+    if (href === "/dashboard") return pathname === "/dashboard";
+    return pathname === href || pathname.startsWith(href + "/");
+  };
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full bg-white/80 dark:bg-[#050e0a]/80 backdrop-blur-2xl p-6 relative overflow-hidden rounded-3xl border border-gray-200 dark:border-white/10">
@@ -173,36 +209,45 @@ export default function DashboardLayout({ children }) {
       </AnimatePresence>
 
       {/* Navigation */}
-      <nav className="flex-1 flex flex-col gap-2 relative z-10 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-white/10 scrollbar-track-transparent pr-2 pb-4">
-        {!isSidebarCollapsed && <div className="text-[10px] uppercase font-bold tracking-[0.2em] text-gray-400 dark:text-white/30 mb-4 pl-2 shrink-0">Menu</div>}
-        {allowedNavItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = pathname === item.href || (pathname.startsWith(item.href + '/') && item.href !== '/achievements');
-          return (
-            <Link 
-              key={item.name} 
-              href={item.href}
-              onClick={() => setIsMobileMenuOpen(false)}
-              className={`flex items-center gap-4 py-3.5 rounded-xl text-[14px] font-medium transition-all duration-300 group relative overflow-hidden shrink-0 ${isSidebarCollapsed ? 'justify-center px-0' : 'px-4'} ${isActive ? 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_15px_rgba(16,185,129,0.05)] dark:shadow-[0_0_15px_rgba(16,185,129,0.15)]' : 'text-gray-500 dark:text-white/50 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5'}`}
-              title={isSidebarCollapsed ? item.name : undefined}
-            >
-              {!isActive && <div className="absolute inset-0 bg-gradient-to-r from-primary/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />}
-              <Icon className={`w-5 h-5 transition-colors duration-300 relative z-10 shrink-0 ${isActive ? 'text-primary drop-shadow-[0_0_8px_rgba(16,185,129,0.5)] scale-110' : 'group-hover:text-primary group-hover:scale-110'}`} />
-              <AnimatePresence>
-                {!isSidebarCollapsed && (
-                  <motion.span 
-                    initial={{ opacity: 0, width: 0 }} 
-                    animate={{ opacity: 1, width: "auto" }} 
-                    exit={{ opacity: 0, width: 0 }} 
-                    className="relative z-10 whitespace-nowrap"
+      <nav className="flex-1 flex flex-col gap-1 relative z-10 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-white/10 scrollbar-track-transparent pr-2 pb-4">
+        {allowedNavGroups.map((group, groupIdx) => (
+          <div key={group.label} className={groupIdx > 0 ? "pt-3 mt-2 border-t border-gray-200/70 dark:border-white/5" : ""}>
+            {!isSidebarCollapsed && (
+              <div className="text-[10px] uppercase font-bold tracking-[0.16em] text-gray-400 dark:text-white/35 mb-1.5 px-3">
+                {group.label}
+              </div>
+            )}
+            <div className="flex flex-col gap-1">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = isNavItemActive(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className={`flex items-center gap-3.5 py-2.5 rounded-xl text-[13.5px] font-medium transition-all duration-200 group relative overflow-hidden shrink-0 ${isSidebarCollapsed ? "justify-center px-0" : "px-3.5"} ${isActive ? "bg-primary/10 text-primary border border-primary/20 font-semibold" : "text-gray-600 dark:text-white/60 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5 border border-transparent"}`}
+                    title={isSidebarCollapsed ? item.name : undefined}
                   >
-                    {item.name}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </Link>
-          );
-        })}
+                    <Icon className={`w-[18px] h-[18px] transition-colors duration-200 relative z-10 shrink-0 ${isActive ? "text-primary" : "group-hover:text-primary"}`} />
+                    <AnimatePresence>
+                      {!isSidebarCollapsed && (
+                        <motion.span
+                          initial={{ opacity: 0, width: 0 }}
+                          animate={{ opacity: 1, width: "auto" }}
+                          exit={{ opacity: 0, width: 0 }}
+                          className="relative z-10 whitespace-nowrap truncate"
+                        >
+                          {item.name}
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
 
       {/* Footer Tools: Logout */}
@@ -287,23 +332,31 @@ export default function DashboardLayout({ children }) {
               </div>
 
               {/* Navigation */}
-              <nav className="flex-1 flex flex-col gap-2 relative z-10 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-white/10 pb-4">
-                <div className="text-[10px] uppercase font-bold tracking-[0.2em] text-gray-400 dark:text-white/30 mb-4 pl-2 shrink-0">Menu</div>
-                {allowedNavItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = pathname === item.href || (pathname.startsWith(item.href + '/') && item.href !== '/achievements');
-                  return (
-                    <Link 
-                      key={item.name} 
-                      href={item.href}
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className={`flex items-center gap-4 py-3.5 px-4 rounded-xl text-[14px] font-medium transition-all duration-300 ${isActive ? 'bg-primary/10 text-primary border border-primary/20' : 'text-gray-500 dark:text-white/50 hover:bg-gray-100 dark:hover:bg-white/5'}`}
-                    >
-                      <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-primary' : ''}`} />
-                      <span className="whitespace-nowrap">{item.name}</span>
-                    </Link>
-                  );
-                })}
+              <nav className="flex-1 flex flex-col gap-1 relative z-10 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-white/10 pb-4">
+                {allowedNavGroups.map((group, groupIdx) => (
+                  <div key={group.label} className={groupIdx > 0 ? "pt-3 mt-2 border-t border-gray-200/70 dark:border-white/5" : ""}>
+                    <div className="text-[10px] uppercase font-bold tracking-[0.16em] text-gray-400 dark:text-white/35 mb-1.5 px-3">
+                      {group.label}
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      {group.items.map((item) => {
+                        const Icon = item.icon;
+                        const isActive = isNavItemActive(item.href);
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            onClick={() => setIsMobileMenuOpen(false)}
+                            className={`flex items-center gap-3.5 py-2.5 px-3.5 rounded-xl text-[13.5px] font-medium transition-all duration-200 ${isActive ? "bg-primary/10 text-primary border border-primary/20 font-semibold" : "text-gray-600 dark:text-white/60 hover:bg-gray-100 dark:hover:bg-white/5 border border-transparent"}`}
+                          >
+                            <Icon className={`w-[18px] h-[18px] shrink-0 ${isActive ? "text-primary" : ""}`} />
+                            <span className="whitespace-nowrap truncate">{item.name}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </nav>
 
               {/* Footer Tools: Logout */}
