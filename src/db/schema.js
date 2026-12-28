@@ -361,14 +361,39 @@ export const testimonial = pgTable('testimonial', {
   createdAt: timestamp('createdAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
 });
 
+export const recruitmentPeriod = pgTable('recruitmentPeriod', {
+  id: serial('id').primaryKey(),
+  slug: varchar('slug', { length: 120 }).unique().notNull(),
+  title: varchar('title', { length: 255 }).notNull(),
+  targetLabel: varchar('targetLabel', { length: 100 }).default('Member').notNull(),
+  description: text('description'),
+  questions: jsonb('questions').notNull().default([]),
+  isPublished: boolean('isPublished').default(true).notNull(),
+  isDefault: boolean('isDefault').default(false).notNull(),
+  allowDepartmentChoice: boolean('allowDepartmentChoice').default(false).notNull(),
+  openAt: timestamp('openAt', { mode: 'date' }),
+  closeAt: timestamp('closeAt', { mode: 'date' }),
+  maxApplicants: integer('maxApplicants'),
+  driveFolderId: varchar('driveFolderId', { length: 255 }),
+  driveFolderUrl: varchar('driveFolderUrl', { length: 500 }),
+  createdById: integer('createdById').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('createdAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
+  updatedAt: timestamp('updatedAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
+});
+
 export const memberApplication = pgTable('memberApplication', {
   id: serial('id').primaryKey(),
+  periodId: integer('periodId').references(() => recruitmentPeriod.id, { onDelete: 'set null' }),
   fullName: varchar('fullName', { length: 255 }).notNull(),
   email: varchar('email', { length: 255 }).notNull(),
   npm: varchar('npm', { length: 255 }).notNull(),
   faculty: varchar('faculty', { length: 255 }).notNull(),
-  motivation: text('motivation').notNull(),
+  departmentChoice1: varchar('departmentChoice1', { length: 255 }),
+  departmentChoice2: varchar('departmentChoice2', { length: 255 }),
+  motivation: text('motivation'),
+  answers: jsonb('answers').notNull().default([]),
   status: varchar('status', { length: 50 }).default('PENDING').notNull(),
+  reviewNotes: text('reviewNotes'),
   reviewedById: integer('reviewedById').references(() => user.id, { onDelete: 'set null' }),
   appliedAt: timestamp('appliedAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
   updatedAt: timestamp('updatedAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
@@ -394,7 +419,19 @@ export const eventRegistration = pgTable('eventRegistration', {
   submittedAt: timestamp('submittedAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
 });
 
+export const recruitmentPeriodRelations = relations(recruitmentPeriod, ({ one, many }) => ({
+  createdBy: one(user, {
+    fields: [recruitmentPeriod.createdById],
+    references: [user.id],
+  }),
+  applications: many(memberApplication),
+}));
+
 export const memberApplicationRelations = relations(memberApplication, ({ one }) => ({
+  period: one(recruitmentPeriod, {
+    fields: [memberApplication.periodId],
+    references: [recruitmentPeriod.id],
+  }),
   reviewedBy: one(user, {
     fields: [memberApplication.reviewedById],
     references: [user.id],
