@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   Trophy, Star, Zap, Flame, Crown, Medal,
   ArrowUp, Shield, Users, Share2, Download, Copy, Check, X, History,
@@ -282,6 +282,7 @@ function generateShareCardDataUrl({ member, levelData, totalMembers }) {
 
 export default function LeaderboardMemberClient({ initialLeaderboard, currentUserId }) {
   const { t } = useLanguage();
+  const prefersReducedMotion = useReducedMotion();
   const leaderboard = initialLeaderboard ?? [];
   const [mounted, setMounted] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -303,7 +304,7 @@ export default function LeaderboardMemberClient({ initialLeaderboard, currentUse
     : 0;
 
   const shareCaption = currentUser && currentUserLevel
-    ? `Saya berada di peringkat #${currentUser.rank} dari ${leaderboard.length} anggota di Leaderboard SRE UPNVJT dengan ${(currentUser.xp ?? 0).toLocaleString()} XP (Lv. ${currentUserLevel.currentLevel} · ${currentUserLevel.levelName})! ⚡`
+    ? `Peringkat #${currentUser.rank} dari ${leaderboard.length} anggota di Leaderboard SRE UPNVJT dengan ${(currentUser.xp ?? 0).toLocaleString()} XP (Lv. ${currentUserLevel.currentLevel} ${currentUserLevel.levelName}).`
     : "";
 
   const handleOpenShare = () => {
@@ -755,78 +756,100 @@ export default function LeaderboardMemberClient({ initialLeaderboard, currentUse
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
+                transition={{ duration: prefersReducedMotion ? 0 : 0.16 }}
                 onClick={() => setShareOpen(false)}
-                className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+                className="absolute inset-0 bg-[#07130e]/75"
               />
               <motion.div
                 key="share-rank-panel"
-                initial={{ opacity: 0, scale: 0.95, y: 12 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 12 }}
-                className="relative w-full max-w-md bg-white dark:bg-[#081711] border border-slate-200 dark:border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]"
+                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+                animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+                transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: [0.16, 1, 0.3, 1] }}
+                className="relative w-full max-w-2xl bg-white dark:bg-[#07130e] border border-[#d3e0d8] dark:border-[#1f332a] rounded-[18px] overflow-hidden grid grid-cols-1 sm:grid-cols-[240px_1fr] max-h-[90dvh]"
               >
-                <div className="px-5 py-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
-                  <div>
-                    <h2 className="text-base font-black text-slate-900 dark:text-white">
-                      Pamer Peringkat Kamu!
-                    </h2>
-                    <p className="text-[11px] text-slate-500 dark:text-white/55">
-                      Bagikan kartu pencapaian ke Story atau WhatsApp
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShareOpen(false)}
-                    aria-label="Tutup"
-                    className="p-2 rounded-xl bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-white/60 hover:bg-slate-200 dark:hover:bg-white/10 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="p-5 overflow-y-auto space-y-4">
+                {/* Left: Poster Preview Stage */}
+                <div className="bg-[#f3f8f5] dark:bg-[#050e0a] border-b sm:border-b-0 sm:border-r border-[#d3e0d8] dark:border-[#1f332a] p-5 flex items-center justify-center">
                   {shareImageUrl && (
-                    <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 bg-[#05120d] max-w-[260px] mx-auto shadow-lg">
+                    <div className="w-[180px] sm:w-full rounded-[11px] overflow-hidden border border-[#d3e0d8] dark:border-[#4e7a66] bg-[#07130e]">
                       <img
                         src={shareImageUrl}
                         alt={`Kartu peringkat #${currentUser.rank}`}
-                        width={260}
-                        height={325}
+                        width={240}
+                        height={300}
                         className="w-full h-auto block"
                       />
                     </div>
                   )}
-
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs text-slate-700 dark:text-white/80 leading-relaxed">
-                    {shareCaption}
-                  </div>
                 </div>
 
-                <div className="px-5 pb-5 pt-2 grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={handleNativeShare}
-                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-colors"
-                  >
-                    <Share2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>Bagikan</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDownloadCard}
-                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-slate-800 dark:text-white text-xs font-bold cursor-pointer transition-colors"
-                  >
-                    <Download className="w-3.5 h-3.5 shrink-0" />
-                    <span>Simpan PNG</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCopyCaption}
-                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-slate-800 dark:text-white text-xs font-bold cursor-pointer transition-colors"
-                  >
-                    {copiedText ? <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
-                    <span>{copiedText ? "Tersalin" : "Salin Teks"}</span>
-                  </button>
+                {/* Right: Details & Actions */}
+                <div className="p-5 sm:p-6 flex flex-col justify-between gap-5 overflow-y-auto">
+                  <div className="space-y-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h2 className="text-lg font-bold text-[#131f1c] dark:text-white leading-snug">
+                          Bagikan Peringkat
+                        </h2>
+                        <p className="text-xs text-[#4e635b] dark:text-[#98aea4] mt-0.5">
+                          Simpan poster 1080×1350 atau bagikan langsung ke media sosial.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShareOpen(false)}
+                        aria-label="Tutup dialog"
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-[11px] bg-[#f3f8f5] dark:bg-[#0f241b] border border-[#d3e0d8] dark:border-[#4e7a66] text-[#131f1c] dark:text-white hover:bg-[#e6f0eb] dark:hover:bg-[#152921] cursor-pointer shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#047857] dark:focus-visible:outline-[#34d399]"
+                      >
+                        <X aria-hidden="true" className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Caption Preview */}
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#4e635b] dark:text-[#98aea4] block">
+                        Teks Bagikan
+                      </span>
+                      <div className="p-3.5 rounded-[11px] bg-[#f7fbf8] dark:bg-[#0b1b14] border border-[#d3e0d8] dark:border-[#1f332a] text-xs text-[#131f1c] dark:text-white/90 leading-relaxed select-text">
+                        {shareCaption}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="space-y-2.5 pt-2 border-t border-[#e6f0eb] dark:border-[#1f332a]">
+                    <button
+                      type="button"
+                      onClick={handleNativeShare}
+                      className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-[11px] bg-[#047857] hover:bg-[#065f46] dark:bg-[#34d399] dark:hover:bg-[#10b981] text-white dark:text-[#07130e] text-xs font-bold cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#047857] dark:focus-visible:outline-[#34d399]"
+                    >
+                      <Share2 aria-hidden="true" className="w-4 h-4 shrink-0" />
+                      <span>Bagikan Poster & Teks</span>
+                    </button>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={handleDownloadCard}
+                        className="min-h-[44px] flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-[11px] bg-white dark:bg-[#0f241b] border border-[#d3e0d8] dark:border-[#4e7a66] hover:bg-[#f3f8f5] dark:hover:bg-[#152921] text-[#131f1c] dark:text-white text-xs font-bold cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#047857] dark:focus-visible:outline-[#34d399]"
+                      >
+                        <Download aria-hidden="true" className="w-4 h-4 shrink-0" />
+                        <span>Simpan PNG</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCopyCaption}
+                        className="min-h-[44px] flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-[11px] bg-white dark:bg-[#0f241b] border border-[#d3e0d8] dark:border-[#4e7a66] hover:bg-[#f3f8f5] dark:hover:bg-[#152921] text-[#131f1c] dark:text-white text-xs font-bold cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#047857] dark:focus-visible:outline-[#34d399]"
+                      >
+                        {copiedText ? (
+                          <Check aria-hidden="true" className="w-4 h-4 text-[#047857] dark:text-[#34d399] shrink-0" />
+                        ) : (
+                          <Copy aria-hidden="true" className="w-4 h-4 shrink-0" />
+                        )}
+                        <span>{copiedText ? "Tersalin" : "Salin Teks"}</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </motion.div>
             </div>
