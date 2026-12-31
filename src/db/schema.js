@@ -43,6 +43,7 @@ export const user = pgTable('user', {
   id: serial('id').primaryKey(),
   name: varchar('name', { length: 255 }).notNull(),
   email: varchar('email', { length: 255 }).unique().notNull(),
+  ssoSub: varchar('ssoSub', { length: 120 }).unique(),
   password: varchar('password', { length: 255 }).notNull(),
   npm: varchar('npm', { length: 255 }).unique(),
   positionName: varchar('positionName', { length: 255 }),

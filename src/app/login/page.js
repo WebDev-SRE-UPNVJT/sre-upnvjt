@@ -26,6 +26,7 @@ function LoginFormContent() {
   const [loadingStep, setLoadingStep] = useState(0);
   const { data: session, status } = useSession();
   const [isPublicRegistrationEnabled, setIsPublicRegistrationEnabled] = useState(false);
+  const [ssoAvailable, setSsoAvailable] = useState(false);
 
   // Forgot password modal states
   const [showForgotModal, setShowForgotModal] = useState(false);
@@ -146,7 +147,38 @@ function LoginFormContent() {
         }
       })
       .catch((err) => console.error("Failed to fetch system settings", err));
+
+    fetch("/api/auth/providers")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((providers) => {
+        if (providers && providers["sre-sso"]) {
+          setSsoAvailable(true);
+        }
+      })
+      .catch(() => {});
+
+    // Initial public settings & SSO availability check
   }, []);
+
+  const ssoError = React.useMemo(() => {
+    const errParam = searchParams.get("error");
+    if (errParam === "SSO_USER_NOT_FOUND") {
+      return language === "en"
+        ? "Your SRE SSO email is not registered in this portal yet."
+        : "Email SRE SSO Anda belum terdaftar di portal ini.";
+    }
+    if (errParam === "ACCOUNT_INACTIVE") {
+      return language === "en"
+        ? "This account is currently inactive."
+        : "Akun ini sedang dinonaktifkan.";
+    }
+    if (errParam === "SSO_MISSING_IDENTITY") {
+      return language === "en"
+        ? "SSO login did not return a valid email or user ID."
+        : "Login SSO tidak mengembalikan email atau ID pengguna yang valid.";
+    }
+    return "";
+  }, [searchParams, language]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -371,9 +403,9 @@ function LoginFormContent() {
               </button>
             </div>
 
-            {error && (
+            {(error || ssoError) && (
               <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-500/40 text-red-700 dark:text-red-400 text-sm px-4 py-3 rounded-lg text-center font-medium shadow-md">
-                {error}
+                {error || ssoError}
               </div>
             )}
 
@@ -521,6 +553,32 @@ function LoginFormContent() {
               </AnimatePresence>
             </div>
           </form>
+
+          {ssoAvailable && (
+            <div className="mt-6 space-y-4">
+              <div className="flex items-center gap-3 text-[11px] uppercase tracking-widest text-white/50">
+                <span className="h-px flex-1 bg-white/15" />
+                <span>{language === "en" ? "or" : "atau"}</span>
+                <span className="h-px flex-1 bg-white/15" />
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  signIn("sre-sso", {
+                    callbackUrl:
+                      callbackUrl && callbackUrl.startsWith("/") && !callbackUrl.startsWith("//")
+                        ? callbackUrl
+                        : "/dashboard",
+                  })
+                }
+                className="w-full h-12 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm tracking-wide flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4 text-yellow-300 dark:text-emerald-400" />
+                <span>{language === "en" ? "Sign in with SRE SSO" : "Masuk dengan SRE SSO"}</span>
+              </button>
+            </div>
+          )}
 
           {isPublicRegistrationEnabled && (
             <div className="mt-10 text-center text-[13px] text-white/70 dark:text-white/50">

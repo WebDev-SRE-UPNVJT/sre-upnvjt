@@ -1,12 +1,17 @@
 import CredentialsProvider from "next-auth/providers/credentials";
 import { db } from "@/lib/db";
 import { user, role, department, division } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { recordLoginAttempt } from "@/lib/loginLogger";
 
-export const authOptions = {
-  providers: [
+const ssoEnabled = Boolean(
+  process.env.SSO_ISSUER_URL &&
+  process.env.SSO_CLIENT_ID &&
+  process.env.SSO_CLIENT_SECRET
+);
+
+const providers = [
     CredentialsProvider({
       name: "Credentials",
       credentials: {
@@ -114,7 +119,32 @@ export const authOptions = {
         return authUser;
       },
     }),
-  ],
+];
+
+if (ssoEnabled) {
+  providers.push({
+    id: "sre-sso",
+    name: "SRE UPNVJT SSO",
+    type: "oauth",
+    wellKnown: `${process.env.SSO_ISSUER_URL.replace(/\/$/, "")}/.well-known/openid-configuration`,
+    authorization: { params: { scope: "openid email profile" } },
+    idToken: true,
+    checks: ["pkce", "state"],
+    clientId: process.env.SSO_CLIENT_ID,
+    clientSecret: process.env.SSO_CLIENT_SECRET,
+    profile(profile) {
+      return {
+        id: String(profile.sub),
+        name: profile.name || profile.preferred_username || profile.email,
+        email: profile.email,
+        image: profile.picture || null,
+      };
+    },
+  });
+}
+
+export const authOptions = {
+  providers,
   session: {
     strategy: "jwt",
     maxAge: 24 * 60 * 60, // 1 Hari (24 Jam)
@@ -124,6 +154,98 @@ export const authOptions = {
     maxAge: 24 * 60 * 60, // 1 Hari (24 Jam)
   },
   callbacks: {
+    async signIn({ user: authUser, account, profile }) {
+      if (account?.provider !== "sre-sso") {
+        return true;
+      }
+
+      const ssoSub = String(profile?.sub || authUser?.id || "").trim();
+      const ssoEmail = String(profile?.email || authUser?.email || "").trim().toLowerCase();
+
+      if (!ssoSub && !ssoEmail) {
+        return "/login?error=SSO_MISSING_IDENTITY";
+      }
+
+      let nextHeaders = null;
+      try {
+        const { headers } = await import("next/headers");
+        nextHeaders = await headers();
+      } catch (e) {}
+
+      const whereClause =
+        ssoSub && ssoEmail
+          ? or(eq(user.ssoSub, ssoSub), sql`LOWER(${user.email}) = ${ssoEmail}`)
+          : ssoSub
+          ? eq(user.ssoSub, ssoSub)
+          : sql`LOWER(${user.email}) = ${ssoEmail}`;
+
+      const foundUser = await db.query.user.findFirst({
+        where: whereClause,
+        with: {
+          role: true,
+          department: true,
+          division: true,
+        },
+      });
+
+      if (!foundUser) {
+        await recordLoginAttempt({
+          credentials: { email: ssoEmail || ssoSub },
+          user: null,
+          status: "FAILED",
+          failureReason: "SSO_USER_NOT_FOUND",
+          nextHeaders,
+        });
+        return "/login?error=SSO_USER_NOT_FOUND";
+      }
+
+      if (!foundUser.isActive) {
+        await recordLoginAttempt({
+          credentials: { email: foundUser.email },
+          user: {
+            id: foundUser.id.toString(),
+            name: foundUser.name,
+            email: foundUser.email,
+            roleName: foundUser.role?.name,
+          },
+          status: "FAILED",
+          failureReason: "ACCOUNT_INACTIVE",
+          nextHeaders,
+        });
+        return "/login?error=ACCOUNT_INACTIVE";
+      }
+
+      // Link ssoSub on first SSO login
+      if (ssoSub && foundUser.ssoSub !== ssoSub) {
+        await db
+          .update(user)
+          .set({ ssoSub, updatedAt: new Date() })
+          .where(eq(user.id, foundUser.id));
+      }
+
+      // Hydrate authUser with local RBAC & organizational fields for jwt/session callbacks
+      authUser.id = foundUser.id.toString();
+      authUser.name = foundUser.name;
+      authUser.email = foundUser.email;
+      authUser.roleName = foundUser.role?.name;
+      authUser.permissions = foundUser.role?.permissions;
+      authUser.departmentId = foundUser.departmentId;
+      authUser.departmentCode = foundUser.department?.code;
+      authUser.departmentName = foundUser.department?.name;
+      authUser.divisionId = foundUser.divisionId;
+      authUser.divisionName = foundUser.division?.name;
+      authUser.positionName = foundUser.positionName;
+
+      await recordLoginAttempt({
+        credentials: { email: foundUser.email },
+        user: authUser,
+        status: "SUCCESS",
+        failureReason: null,
+        nextHeaders,
+      });
+
+      return true;
+    },
     async jwt({ token, user: authUser, trigger, session }) {
       if (authUser) {
         token.id = authUser.id;
