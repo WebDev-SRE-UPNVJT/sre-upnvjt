@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { user, memberProfile, role, department, division, taskSubmission, quizSubmission } from "@/db/schema";
+import { user, memberProfile, role, department, division, taskSubmission, quizSubmission, xpTransaction } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import ProfilClient from "./ProfilClient";
 
@@ -68,11 +68,27 @@ export default async function MemberProfilPage() {
     limit: 5,
   });
 
+  // Fetch personal XP mutation history
+  const xpHistory = await db
+    .select({
+      id: xpTransaction.id,
+      amount: xpTransaction.amount,
+      reason: xpTransaction.reason,
+      sourceType: xpTransaction.sourceType,
+      sourceId: xpTransaction.sourceId,
+      createdAt: xpTransaction.createdAt,
+    })
+    .from(xpTransaction)
+    .where(eq(xpTransaction.userId, userId))
+    .orderBy(desc(xpTransaction.createdAt), desc(xpTransaction.id))
+    .limit(150);
+
   return (
     <ProfilClient
       user={userInfo}
       recentTasks={recentTasks}
       recentQuizzes={recentQuizzes}
+      xpHistory={xpHistory}
     />
   );
 }

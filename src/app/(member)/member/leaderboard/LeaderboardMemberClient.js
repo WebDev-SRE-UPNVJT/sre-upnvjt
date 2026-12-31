@@ -2,10 +2,11 @@
 
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Trophy, Star, Zap, Flame, Crown, Medal,
-  ArrowUp, Shield, Users, Share2, Download, Copy, Check, X,
+  ArrowUp, Shield, Users, Share2, Download, Copy, Check, X, History,
 } from "lucide-react";
 import { useLanguage } from "@/i18n/LanguageProvider";
 import { getUserLevelData } from "@/lib/leveling";
@@ -317,14 +318,23 @@ export default function LeaderboardMemberClient({ initialLeaderboard, currentUse
         </div>
 
         {currentUser && (
-          <button
-            type="button"
-            onClick={handleOpenShare}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs tracking-wide transition-colors shadow-sm cursor-pointer shrink-0"
-          >
-            <Share2 className="w-4 h-4" />
-            <span>Bagikan Peringkat (#{currentUser.rank})</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              href="/member/profil#riwayat-xp"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-white/85 font-bold text-xs tracking-wide transition-colors"
+            >
+              <History className="w-4 h-4 text-emerald-500" />
+              <span>Riwayat XP</span>
+            </Link>
+            <button
+              type="button"
+              onClick={handleOpenShare}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs tracking-wide transition-colors shadow-sm cursor-pointer"
+            >
+              <Share2 className="w-4 h-4" />
+              <span>Bagikan Peringkat (#{currentUser.rank})</span>
+            </button>
+          </div>
         )}
 
       </motion.div>

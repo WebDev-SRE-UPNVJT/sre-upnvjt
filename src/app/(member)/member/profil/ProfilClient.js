@@ -1,17 +1,61 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   User, Mail, Shield, BookOpen, Layers, Award, Clock,
   Settings, Edit2, X, CheckCircle2, XCircle,
-  ExternalLink, FileText, Check, AlertTriangle, Zap, Star
+  ExternalLink, FileText, Check, AlertTriangle, Zap, Star,
+  FolderKanban, Gamepad2, ClipboardCheck, History
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { getUserLevelData } from "@/lib/leveling";
+import { formatJakartaDisplay } from "@/lib/dateUtils";
 import { useLanguage } from "@/i18n/LanguageProvider";
 
-export default function ProfilClient({ user, recentTasks, recentQuizzes }) {
+function getXpSourceMeta(sourceType) {
+  const s = String(sourceType || "").toLowerCase();
+  if (s === "task" || s === "task_import") {
+    return {
+      group: "task",
+      label: "Tugas & Quest",
+      icon: FolderKanban,
+      badgeCls: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",
+    };
+  }
+  if (s === "quiz") {
+    return {
+      group: "quiz",
+      label: "Kuis",
+      icon: Zap,
+      badgeCls: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
+    };
+  }
+  if (s.includes("tts")) {
+    return {
+      group: "tts",
+      label: "TTS Game",
+      icon: Gamepad2,
+      badgeCls: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20",
+    };
+  }
+  if (s === "attendance") {
+    return {
+      group: "attendance",
+      label: "Presensi",
+      icon: ClipboardCheck,
+      badgeCls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
+    };
+  }
+  return {
+    group: "manual",
+    label: "Manual / Bonus",
+    icon: Award,
+    badgeCls: "bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20",
+  };
+}
+
+export default function ProfilClient({ user, recentTasks, recentQuizzes, xpHistory = [] }) {
   const router = useRouter();
   const { t } = useLanguage();
 
@@ -27,9 +71,29 @@ export default function ProfilClient({ user, recentTasks, recentQuizzes }) {
   const [isLoading, setIsLoading] = useState(false);
   const [modal, setModal] = useState(false);
   const [notification, setNotification] = useState(null);
+  const [xpSourceFilter, setXpSourceFilter] = useState("ALL");
+  const [xpVisibleCount, setXpVisibleCount] = useState(12);
 
   const xp = user.xp || 0;
   const levelData = getUserLevelData(xp);
+
+  const filteredXpHistory = useMemo(() => {
+    if (xpSourceFilter === "ALL") return xpHistory;
+    return xpHistory.filter((tx) => getXpSourceMeta(tx.sourceType).group === xpSourceFilter);
+  }, [xpHistory, xpSourceFilter]);
+
+  const xpSummary = useMemo(() => {
+    let totalGain = 0;
+    let maxGain = 0;
+    filteredXpHistory.forEach((tx) => {
+      const amt = Number(tx.amount) || 0;
+      if (amt > 0) {
+        totalGain += amt;
+        if (amt > maxGain) maxGain = amt;
+      }
+    });
+    return { count: filteredXpHistory.length, totalGain, maxGain };
+  }, [filteredXpHistory]);
 
   const notify = (type, message) => {
     setNotification({ type, message });
@@ -249,7 +313,7 @@ export default function ProfilClient({ user, recentTasks, recentQuizzes }) {
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{qItem.quiz?.title || "Quiz Akademik"}</p>
                       <span className="text-[10px] text-slate-400 dark:text-white/40 block mt-0.5 font-medium">
-                        {new Date(qItem.completedAt).toLocaleDateString()}
+                        {new Date(qItem.completedAt || qItem.submittedAt).toLocaleDateString()}
                       </span>
                     </div>
                     <div className="text-right">
@@ -273,6 +337,147 @@ export default function ProfilClient({ user, recentTasks, recentQuizzes }) {
         </div>
 
       </div>
+
+      {/* Riwayat Mutasi XP Pribadi */}
+      <section
+        id="riwayat-xp"
+        className="scroll-mt-24 bg-white dark:bg-[#08120e] border border-slate-200 dark:border-white/10 rounded-xl p-6 shadow-sm dark:shadow-none space-y-5"
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-white/5">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 shrink-0">
+              <History className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-slate-900 dark:text-white leading-none">
+                Riwayat Mutasi XP Pribadi
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-white/45 mt-1">
+                Rincian penambahan & penyesuaian XP dari setiap aktivitas di portal SRE.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { key: "ALL", label: "Semua" },
+              { key: "task", label: "Tugas" },
+              { key: "quiz", label: "Kuis" },
+              { key: "tts", label: "TTS" },
+              { key: "attendance", label: "Presensi" },
+              { key: "manual", label: "Manual" },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => {
+                  setXpSourceFilter(tab.key);
+                  setXpVisibleCount(12);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                  xpSourceFilter === tab.key
+                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                    : "bg-slate-50 dark:bg-white/[0.03] text-slate-500 dark:text-white/55 border-slate-200 dark:border-white/10 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Ringkasan */}
+        <div className="grid grid-cols-3 gap-3">
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-100 dark:border-white/5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-white/45 block">
+              Aktivitas
+            </span>
+            <span className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+              {xpSummary.count} transaksi
+            </span>
+          </div>
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-100 dark:border-white/5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-white/45 block">
+              XP Diperoleh
+            </span>
+            <span className="text-sm sm:text-base font-black text-emerald-600 dark:text-emerald-400">
+              +{xpSummary.totalGain.toLocaleString()} XP
+            </span>
+          </div>
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-100 dark:border-white/5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-white/45 block">
+              Tertinggi
+            </span>
+            <span className="text-sm sm:text-base font-black text-amber-500">
+              {xpSummary.maxGain > 0 ? `+${xpSummary.maxGain} XP` : "—"}
+            </span>
+          </div>
+        </div>
+
+        {/* Daftar Mutasi */}
+        {filteredXpHistory.length === 0 ? (
+          <div className="text-center py-10">
+            <Zap className="w-8 h-8 mx-auto text-slate-300 dark:text-white/20 mb-2" />
+            <p className="text-xs text-slate-400 dark:text-white/45 font-medium">
+              {xpHistory.length === 0
+                ? "Belum ada riwayat mutasi XP yang tercatat."
+                : "Tidak ada mutasi XP pada kategori ini."}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {filteredXpHistory.slice(0, xpVisibleCount).map((tx) => {
+              const meta = getXpSourceMeta(tx.sourceType);
+              const Icon = meta.icon;
+              const isPositive = Number(tx.amount) >= 0;
+              return (
+                <div
+                  key={tx.id}
+                  className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-100 dark:border-white/5 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${meta.badgeCls}`}>
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                        {tx.reason}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[10px] text-slate-400 dark:text-white/45 font-medium">
+                        <span className="font-bold">{meta.label}</span>
+                        <span>·</span>
+                        <span>{tx.createdAt ? `${formatJakartaDisplay(tx.createdAt)} WIB` : "-"}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`px-2.5 py-1 rounded-lg text-xs font-black whitespace-nowrap shrink-0 border ${
+                      isPositive
+                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                        : "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20"
+                    }`}
+                  >
+                    {isPositive ? `+${tx.amount}` : tx.amount} XP
+                  </span>
+                </div>
+              );
+            })}
+
+            {filteredXpHistory.length > xpVisibleCount && (
+              <div className="pt-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => setXpVisibleCount((c) => c + 15)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-xs font-bold text-slate-700 dark:text-white/80 cursor-pointer transition-colors"
+                >
+                  Tampilkan Lebih Banyak ({filteredXpHistory.length - xpVisibleCount} lagi)
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* Edit Profile Modal */}
       <AnimatePresence>
