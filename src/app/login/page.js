@@ -556,10 +556,10 @@ function LoginFormContent() {
 
           {ssoAvailable && (
             <div className="mt-6 space-y-4">
-              <div className="flex items-center gap-3 text-[11px] uppercase tracking-widest text-white/50">
-                <span className="h-px flex-1 bg-white/15" />
+              <div className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-widest text-white/90 dark:text-white/65">
+                <span className="h-px flex-1 bg-white/30 dark:bg-white/15" />
                 <span>{language === "en" ? "or" : "atau"}</span>
-                <span className="h-px flex-1 bg-white/15" />
+                <span className="h-px flex-1 bg-white/30 dark:bg-white/15" />
               </div>
 
               <button
@@ -572,9 +572,9 @@ function LoginFormContent() {
                         : "/dashboard",
                   })
                 }
-                className="w-full h-12 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm tracking-wide flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+                className="w-full h-12 rounded-xl bg-[#131f1c] hover:bg-[#0a120f] text-white border border-[#131f1c] dark:bg-[#e8ecc4] dark:hover:bg-[#dce0b0] dark:text-[#131f1c] dark:border-[#e8ecc4] font-bold text-xs sm:text-sm tracking-wide flex items-center justify-center gap-2.5 transition-all active:scale-[0.99] shadow-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
-                <ShieldCheck className="w-4 h-4 text-yellow-300 dark:text-emerald-400" />
+                <ShieldCheck aria-hidden="true" className="w-4 h-4 text-[#e8ecc4] dark:text-[#047857] shrink-0" />
                 <span>{language === "en" ? "Sign in with SRE SSO" : "Masuk dengan SRE SSO"}</span>
               </button>
             </div>
