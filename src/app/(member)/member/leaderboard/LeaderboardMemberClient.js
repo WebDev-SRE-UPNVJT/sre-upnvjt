@@ -177,22 +177,31 @@ function generateShareCardDataUrl({ member, levelData, totalMembers }) {
 
   const rankText = `#${member.rank}`;
   ctx.fillStyle = rankAccent;
-  ctx.font = `800 330px ${display}`;
-  ctx.fillText(rankText, PAD - 10, 650);
+  let rankFontSize = 310;
+  ctx.font = `800 ${rankFontSize}px ${display}`;
+  const maxRankW = INNER_W - 280;
+  let rankWidth = ctx.measureText(rankText).width;
+  while (rankWidth > maxRankW && rankFontSize > 160) {
+    rankFontSize -= 10;
+    ctx.font = `800 ${rankFontSize}px ${display}`;
+    rankWidth = ctx.measureText(rankText).width;
+  }
+  const rankX = PAD - 8;
+  ctx.fillText(rankText, rankX, 645);
 
-  const rankWidth = ctx.measureText(rankText).width;
-  const metaX = Math.min(PAD + rankWidth + 36, 670);
+  const dividerX = rankX + rankWidth + 30;
+  const metaX = dividerX + 28;
 
-  // Vertical hairline beside rank numeral
+  // Vertical hairline beside rank numeral (never overlaps #rank)
   ctx.fillStyle = "#1f332a";
-  ctx.fillRect(metaX - 20, 430, 2, 220);
+  ctx.fillRect(dividerX, 430, 2, 215);
 
   ctx.fillStyle = "#e8ecc4";
-  ctx.font = `800 40px ${display}`;
-  ctx.fillText(`OF ${totalMembers}`, metaX + 12, 578);
+  ctx.font = `800 38px ${display}`;
+  ctx.fillText(`OF ${totalMembers}`, metaX, 578);
   ctx.fillStyle = "#98aea4";
-  ctx.font = `500 24px ${sans}`;
-  ctx.fillText("ACTIVE MEMBERS", metaX + 12, 622);
+  ctx.font = `500 22px ${sans}`;
+  ctx.fillText("ACTIVE MEMBERS", metaX, 622);
 
   // Hairline divider
   ctx.fillStyle = "#1f332a";
