@@ -1,8 +1,8 @@
 export const LEVEL_TIERS = [
-  { level: 5, name: "RE-Power", minXp: 3500, color: "bg-purple-500/10 text-purple-400 border-purple-500/20" },
-  { level: 4, name: "RE-Gen", minXp: 2500, color: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" },
-  { level: 3, name: "RE-Charge", minXp: 1500, color: "bg-green-500/10 text-green-400 border-green-500/20" },
-  { level: 2, name: "RE-Act", minXp: 500, color: "bg-teal-500/10 text-teal-400 border-teal-500/20" },
+  { level: 5, name: "RE-Power", minXp: 3000, color: "bg-purple-500/10 text-purple-400 border-purple-500/20" },
+  { level: 4, name: "RE-Gen", minXp: 1800, color: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" },
+  { level: 3, name: "RE-Charge", minXp: 1000, color: "bg-green-500/10 text-green-400 border-green-500/20" },
+  { level: 2, name: "RE-Act", minXp: 400, color: "bg-teal-500/10 text-teal-400 border-teal-500/20" },
   { level: 1, name: "RE-Source", minXp: 0, color: "bg-blue-500/10 text-blue-400 border-blue-500/20" },
 ];
 

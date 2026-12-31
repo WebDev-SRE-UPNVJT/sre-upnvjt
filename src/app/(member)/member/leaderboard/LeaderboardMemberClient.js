@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Trophy, Star, Zap, Flame, Crown, Medal,
-  ArrowUp, Shield, TrendingUp, Users, Calendar,
+  ArrowUp, Shield, Users, Share2, Download, Copy, Check, X,
 } from "lucide-react";
 import { useLanguage } from "@/i18n/LanguageProvider";
 import { getUserLevelData } from "@/lib/leveling";
@@ -69,44 +69,144 @@ function Avatar({ name, url, size = "w-10 h-10", borderCls = "", shadowCls = "",
   );
 }
 
+// ─── Canvas Share Card Generator (1080x1350 Story Card) ─────────────────────
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function generateShareCardDataUrl({ member, levelData, totalMembers }) {
+  if (typeof document === "undefined" || !member || !levelData) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1350;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  // Background gradient
+  const bg = ctx.createLinearGradient(0, 0, 1080, 1350);
+  bg.addColorStop(0, "#05120d");
+  bg.addColorStop(0.55, "#071f16");
+  bg.addColorStop(1, "#040d0a");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1080, 1350);
+
+  // Subtle top emerald accent glow
+  const glow = ctx.createRadialGradient(540, 260, 40, 540, 260, 480);
+  glow.addColorStop(0, "rgba(16, 185, 129, 0.28)");
+  glow.addColorStop(1, "rgba(16, 185, 129, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 1080, 900);
+
+  // Outer frame
+  ctx.strokeStyle = "rgba(52, 211, 153, 0.25)";
+  ctx.lineWidth = 3;
+  drawRoundedRect(ctx, 56, 56, 968, 1238, 44);
+  ctx.stroke();
+
+  // Header brand
+  ctx.fillStyle = "#34d399";
+  ctx.font = "bold 28px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("SRE UPNVJT · HALL OF FAME", 540, 150);
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.6)";
+  ctx.font = "600 24px system-ui, -apple-system, sans-serif";
+  ctx.fillText("MEMBER XP LEADERBOARD", 540, 195);
+
+  // Rank Badge Circle
+  const isTop3 = member.rank <= 3;
+  const badgeColor = member.rank === 1 ? "#fbbf24" : member.rank === 2 ? "#cbd5e1" : member.rank === 3 ? "#fb923c" : "#10b981";
+  ctx.beginPath();
+  ctx.arc(540, 430, 148, 0, Math.PI * 2);
+  ctx.fillStyle = isTop3 ? "rgba(251, 191, 36, 0.12)" : "rgba(16, 185, 129, 0.12)";
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = badgeColor;
+  ctx.stroke();
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+  ctx.font = "bold 26px system-ui, -apple-system, sans-serif";
+  ctx.fillText("RANK", 540, 365);
+
+  ctx.fillStyle = badgeColor;
+  ctx.font = "900 120px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`#${member.rank}`, 540, 485);
+
+  // Member Name
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "900 54px system-ui, -apple-system, sans-serif";
+  const displayName = (member.name || "Member").slice(0, 26);
+  ctx.fillText(displayName, 540, 675);
+
+  // Division
+  if (member.divisionName) {
+    ctx.fillStyle = "rgba(232, 236, 196, 0.85)";
+    ctx.font = "600 28px system-ui, -apple-system, sans-serif";
+    ctx.fillText(member.divisionName.slice(0, 36), 540, 728);
+  }
+
+  // Stats Box (Level + XP)
+  drawRoundedRect(ctx, 116, 800, 848, 230, 32);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Divider inside stats box
+  ctx.beginPath();
+  ctx.moveTo(540, 836);
+  ctx.lineTo(540, 994);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+  ctx.stroke();
+
+  // Left stat: Level
+  ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+  ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
+  ctx.fillText("LEVEL TIER", 328, 868);
+  ctx.fillStyle = "#34d399";
+  ctx.font = "900 52px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`Lv. ${levelData.currentLevel}`, 328, 932);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "700 26px system-ui, -apple-system, sans-serif";
+  ctx.fillText(levelData.levelName, 328, 976);
+
+  // Right stat: Total XP
+  ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+  ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
+  ctx.fillText("TOTAL XP", 752, 868);
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = "900 56px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`${(member.xp ?? 0).toLocaleString()}`, 752, 938);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+  ctx.font = "600 24px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`dari ${totalMembers} anggota`, 752, 978);
+
+  // Footer URL
+  ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+  ctx.font = "600 24px system-ui, -apple-system, sans-serif";
+  ctx.fillText("sreupnjatim.com", 540, 1210);
+
+  return canvas.toDataURL("image/png");
+}
+
 export default function LeaderboardMemberClient({ initialLeaderboard, currentUserId }) {
   const { t } = useLanguage();
-  const [period, setPeriod]           = useState("all");
-  const [leaderboard, setLeaderboard] = useState(initialLeaderboard ?? []);
-  const [isLoading, setIsLoading]     = useState(false);
-  const [mounted, setMounted]         = useState(false);
-
-  const periods = [
-    { key: "all",   label: t("leaderboard.period_all") || "Semua Waktu", icon: Trophy },
-    { key: "month", label: t("leaderboard.period_month") || "Bulan Ini",   icon: Calendar },
-    { key: "week",  label: t("leaderboard.period_week") || "Minggu Ini",  icon: TrendingUp },
-  ];
+  const leaderboard = initialLeaderboard ?? [];
+  const [mounted, setMounted] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareImageUrl, setShareImageUrl] = useState(null);
+  const [copiedText, setCopiedText] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  // ─── Fetch by period ────────────────────────────────────────────────
-  const handlePeriodChange = useCallback(async (newPeriod) => {
-    if (newPeriod === period) return;
-    setPeriod(newPeriod);
-
-    if (newPeriod === "all") {
-      setLeaderboard(initialLeaderboard ?? []);
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const res  = await fetch(`/api/leaderboard?period=${newPeriod}`);
-      const data = await res.json();
-      setLeaderboard(Array.isArray(data) ? data : []);
-    } catch {
-      setLeaderboard([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [period, initialLeaderboard]);
 
   // ─── Derived data ────────────────────────────────────────────────────
   const top3                  = [1, 2, 3].map((r) => leaderboard.find((i) => i.rank === r)).filter(Boolean);
@@ -117,6 +217,76 @@ export default function LeaderboardMemberClient({ initialLeaderboard, currentUse
   const xpToNextRank          = currentUser && currentUser.rank > 1
     ? (leaderboard.find((i) => i.rank === currentUser.rank - 1)?.xp ?? 0) - currentUser.xp + 1
     : 0;
+
+  const shareCaption = currentUser && currentUserLevel
+    ? `Saya berada di peringkat #${currentUser.rank} dari ${leaderboard.length} anggota di Leaderboard SRE UPNVJT dengan ${(currentUser.xp ?? 0).toLocaleString()} XP (Lv. ${currentUserLevel.currentLevel} · ${currentUserLevel.levelName})! ⚡`
+    : "";
+
+  const handleOpenShare = () => {
+    if (!currentUser || !currentUserLevel) return;
+    const dataUrl = generateShareCardDataUrl({
+      member: currentUser,
+      levelData: currentUserLevel,
+      totalMembers: leaderboard.length,
+    });
+    setShareImageUrl(dataUrl);
+    setCopiedText(false);
+    setShareOpen(true);
+  };
+
+  const handleDownloadCard = () => {
+    if (!shareImageUrl || !currentUser) return;
+    const a = document.createElement("a");
+    a.href = shareImageUrl;
+    a.download = `sre-leaderboard-rank-${currentUser.rank}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  const handleCopyCaption = async () => {
+    const text = `${shareCaption}\nhttps://sreupnjatim.com/member/leaderboard`;
+    await navigator.clipboard.writeText(text);
+    setCopiedText(true);
+    setTimeout(() => setCopiedText(false), 2500);
+  };
+
+  const handleNativeShare = async () => {
+    if (!navigator.share) {
+      await handleCopyCaption();
+      return;
+    }
+    try {
+      if (shareImageUrl && navigator.canShare) {
+        const blob = await (await fetch(shareImageUrl)).blob();
+        const file = new File([blob], `sre-rank-${currentUser?.rank || 1}.png`, { type: "image/png" });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: "Peringkat Leaderboard SRE UPNVJT",
+            text: shareCaption,
+            files: [file],
+          });
+          return;
+        }
+      }
+      await navigator.share({
+        title: "Peringkat Leaderboard SRE UPNVJT",
+        text: shareCaption,
+        url: "https://sreupnjatim.com/member/leaderboard",
+      });
+    } catch {
+      // user cancelled share dialog
+    }
+  };
+
+  useEffect(() => {
+    if (!shareOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setShareOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [shareOpen]);
 
   // ─── RENDER ──────────────────────────────────────────────────────────
   return (
@@ -146,42 +316,18 @@ export default function LeaderboardMemberClient({ initialLeaderboard, currentUse
           </p>
         </div>
 
-        {/* Period Tabs */}
-        <div className="flex items-center gap-1.5 p-1.5 bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/8 rounded-xl">
-          {periods.map(({ key, label, icon: Icon }) => (
-            <button
-              key={key}
-              onClick={() => handlePeriodChange(key)}
-              className={[
-                "relative flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-lg text-xs font-black transition-all duration-300",
-                period === key
-                  ? "bg-white dark:bg-[#0d1f17] text-primary border border-primary/20 shadow-sm"
-                  : "text-slate-500 dark:text-white/40 hover:text-slate-700 dark:hover:text-white/70",
-              ].join(" ")}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              {label}
-            </button>
-          ))}
-        </div>
-      </motion.div>
-
-      {/* Loading overlay */}
-      <AnimatePresence>
-        {isLoading && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 z-50 flex items-center justify-center bg-white/50 dark:bg-[#07130e]/50 backdrop-blur-sm rounded-xl"
+        {currentUser && (
+          <button
+            type="button"
+            onClick={handleOpenShare}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs tracking-wide transition-colors shadow-sm cursor-pointer shrink-0"
           >
-            <div className="flex flex-col items-center gap-3">
-              <div className="w-10 h-10 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
-              <p className="text-sm font-black text-primary">{t("leaderboard.loading") || "Memuat data..."}</p>
-            </div>
-          </motion.div>
+            <Share2 className="w-4 h-4" />
+            <span>Bagikan Peringkat (#{currentUser.rank})</span>
+          </button>
         )}
-      </AnimatePresence>
+
+      </motion.div>
 
       {/* Podium Top 3 */}
       {top3.length > 0 && (
@@ -323,7 +469,7 @@ export default function LeaderboardMemberClient({ initialLeaderboard, currentUse
             <EmptyState
               icon={Users}
               title={t("leaderboard.empty_title") || "Belum ada data leaderboard"}
-              description={period !== "all" ? (t("leaderboard.empty_period_desc") || "Belum ada aktivitas XP dalam periode ini.") : (t("leaderboard.empty_desc") || "Data akan muncul setelah ada member dengan XP.")}
+              description={t("leaderboard.empty_desc") || "Data akan muncul setelah ada member dengan XP."}
               className="py-16"
             />
           ) : leaderboard.map((item, i) => {
@@ -483,9 +629,114 @@ export default function LeaderboardMemberClient({ initialLeaderboard, currentUse
                       </span>
                     </div>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={handleOpenShare}
+                    aria-label="Bagikan peringkat saya"
+                    title="Bagikan Peringkat"
+                    className="p-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 border border-emerald-500/25 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Share2 className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
             </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
+
+      {/* Share Rank Modal */}
+      {mounted && createPortal(
+        <AnimatePresence>
+          {shareOpen && currentUser && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Bagikan peringkat leaderboard"
+              className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+            >
+              <motion.div
+                key="share-rank-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setShareOpen(false)}
+                className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+              />
+              <motion.div
+                key="share-rank-panel"
+                initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                className="relative w-full max-w-md bg-white dark:bg-[#081711] border border-slate-200 dark:border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]"
+              >
+                <div className="px-5 py-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-black text-slate-900 dark:text-white">
+                      Pamer Peringkat Kamu!
+                    </h2>
+                    <p className="text-[11px] text-slate-500 dark:text-white/55">
+                      Bagikan kartu pencapaian ke Story atau WhatsApp
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShareOpen(false)}
+                    aria-label="Tutup"
+                    className="p-2 rounded-xl bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-white/60 hover:bg-slate-200 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-5 overflow-y-auto space-y-4">
+                  {shareImageUrl && (
+                    <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 bg-[#05120d] max-w-[260px] mx-auto shadow-lg">
+                      <img
+                        src={shareImageUrl}
+                        alt={`Kartu peringkat #${currentUser.rank}`}
+                        width={260}
+                        height={325}
+                        className="w-full h-auto block"
+                      />
+                    </div>
+                  )}
+
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs text-slate-700 dark:text-white/80 leading-relaxed">
+                    {shareCaption}
+                  </div>
+                </div>
+
+                <div className="px-5 pb-5 pt-2 grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleNativeShare}
+                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    <Share2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Bagikan</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadCard}
+                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-slate-800 dark:text-white text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>Simpan PNG</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyCaption}
+                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-slate-800 dark:text-white text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    {copiedText ? <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{copiedText ? "Tersalin" : "Salin Teks"}</span>
+                  </button>
+                </div>
+              </motion.div>
+            </div>
           )}
         </AnimatePresence>,
         document.body

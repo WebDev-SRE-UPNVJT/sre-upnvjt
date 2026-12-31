@@ -100,6 +100,7 @@ export async function GET(req) {
           name:              user.name,
           npm:               user.npm,
           profilePictureUrl: user.profilePictureUrl,
+          totalXp:           memberProfile.xp,
           level:             memberProfile.level,
           divisionName:      division.name,
           roleName:          role.name,

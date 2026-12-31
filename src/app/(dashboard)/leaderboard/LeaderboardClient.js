@@ -7,6 +7,7 @@ import {
   Plus, AlertTriangle, ShieldAlert,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
+import { getUserLevelData } from "@/lib/leveling";
 
 export default function LeaderboardClient({ initialLeaderboard, members, currentUser }) {
   const { data: session } = useSession();
@@ -171,9 +172,14 @@ export default function LeaderboardClient({ initialLeaderboard, members, current
                         {item.divisionName || <span className="opacity-30">—</span>}
                       </td>
                       <td className="px-6 py-4">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/25 text-xs font-bold">
-                          Lv. {item.level}
-                        </span>
+                        {(() => {
+                          const levelData = getUserLevelData(item.xp);
+                          return (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/25 text-xs font-bold whitespace-nowrap">
+                              Lv. {levelData.currentLevel} · {levelData.levelName}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className="text-sm font-black text-gray-900 dark:text-white flex items-center gap-1.5">

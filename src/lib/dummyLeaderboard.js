@@ -1,3 +1,5 @@
+import { calculateLevel } from "@/lib/leveling";
+
 /**
  * Leaderboard ranking utility.
  * Ranks real database members sorted by XP descending.
@@ -34,6 +36,7 @@ export function getAugmentedLeaderboard(realMembers = []) {
 
   return list.map((item, idx) => ({
     ...item,
+    level: calculateLevel(item.totalXp ?? item.xp ?? 0),
     rank: idx + 1,
   }));
 }
