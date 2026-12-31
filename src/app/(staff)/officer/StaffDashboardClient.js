@@ -180,35 +180,6 @@ export default function StaffDashboardClient({
           </Link>
         </motion.div>
 
-        {/* Shortcut to SRE Links (Emerald Gamified) */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5, delay: 0.6 }}
-          className="sm:col-span-2 lg:col-span-1"
-        >
-          <Link href="/officer/links" className="block h-full">
-            <div className="group relative h-full">
-              <div className="absolute inset-0 bg-emerald-500/20 rounded-xl blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-              <div className="h-full bg-white/80 dark:bg-[#08120e]/80 backdrop-blur-md border border-slate-200 dark:border-white/5 rounded-xl p-5 sm:p-6 relative overflow-hidden flex flex-col justify-between shadow-sm dark:shadow-none hover:shadow-lg dark:hover:shadow-none transition-all duration-500 group-hover:border-emerald-500/30">
-                <div className="absolute -right-10 -bottom-10 opacity-5 dark:opacity-10 rotate-12 group-hover:rotate-0 transition-transform duration-700">
-                  <LinkIcon className="w-40 h-40 text-emerald-500" />
-                </div>
-                <div className="relative z-10 flex justify-between items-start mb-4">
-                  <div className="p-3 sm:p-4 bg-emerald-500/10 text-emerald-500 rounded-lg border border-emerald-500/20 group-hover:bg-emerald-500 group-hover:text-white transition-colors duration-500">
-                    <LinkIcon className="w-7 h-7 sm:w-8 sm:h-8" />
-                  </div>
-                  <ArrowRight className="w-6 h-6 text-slate-300 dark:text-white/20 group-hover:text-emerald-500 dark:group-hover:text-white group-hover:translate-x-1 transition-all" />
-                </div>
-                <div className="relative z-10">
-                  <h4 className="text-xl font-black text-slate-900 dark:text-white leading-tight">{t('staff_dashboard.sre_links')}</h4>
-                  <p className="text-xs font-medium text-slate-500 dark:text-white/40 mt-1">{t('staff_dashboard.sre_links_desc')}</p>
-                </div>
-              </div>
-            </div>
-          </Link>
-        </motion.div>
-
       </div>
 
       <div className="mt-6">

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   LayoutDashboard, Users, FileText, CheckSquare, Shield,
-  Settings, LogOut, Menu, X, ChevronLeft, ChevronRight, FolderKanban, ClipboardCheck, FolderOpen, Newspaper, Presentation, ShoppingBag, Handshake, Activity, Trophy, Star, Target, ShieldCheck, Link2, BarChart2, Rocket, Grid3X3, UsersRound, BookOpen, History, UserPlus, Calendar, Building2
+  Settings, LogOut, Menu, X, ChevronLeft, ChevronRight, FolderKanban, ClipboardCheck, FolderOpen, Newspaper, Presentation, ShoppingBag, Handshake, Activity, Trophy, Star, Target, ShieldCheck, BarChart2, Rocket, Grid3X3, UsersRound, BookOpen, History, UserPlus, Calendar, Building2
 } from "lucide-react";
 
 import { hasAccess } from "@/lib/permissions";
@@ -125,7 +125,6 @@ export default function DashboardLayout({ children }) {
       label: t("sidebar.groups_label.tools"),
       items: [
         { name: t("sidebar.forms"), icon: ClipboardCheck, href: "/forms", module: "forms" },
-        { name: t("sidebar.shortlinks"), icon: Link2, href: "/shortlinks", module: "shortlinks" },
       ],
     },
     {

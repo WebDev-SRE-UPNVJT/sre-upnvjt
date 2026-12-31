@@ -63,7 +63,7 @@ export default function Footer() {
   }, []);
   const isLight = mounted && (theme === "light" || resolvedTheme === "light");
 
-  const adminRoutes = ["/dashboard", "/roles", "/users", "/departments", "/activities", "/merch", "/settings", "/featured-projects", "/shortlinks"];
+  const adminRoutes = ["/dashboard", "/roles", "/users", "/departments", "/activities", "/merch", "/settings", "/featured-projects"];
   const isDashboardRoute = adminRoutes.some(route => pathname === route || pathname.startsWith(route + "/"));
   if (pathname === "/login" || isDashboardRoute) return null;
 

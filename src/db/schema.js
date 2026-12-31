@@ -293,7 +293,6 @@ export const userRelations = relations(user, ({ one, many }) => ({
   tasksReviewed: many(taskSubmission, { relationName: 'ReviewerSubmissions' }),
   attendances: many(attendance),
   documentItemsUploaded: many(documentItem),
-  shortlinksCreated: many(shortlink),
 }));
 
 export const memberProfileRelations = relations(memberProfile, ({ one }) => ({
@@ -586,19 +585,7 @@ export const documentItem = pgTable('documentItem', {
   createdAt: timestamp('createdAt', { mode: 'date' }).$defaultFn(() => new Date()),
 });
 
-// 17. Shortlinks
-export const shortlink = pgTable('shortlink', {
-  id: serial('id').primaryKey(),
-  slug: varchar('slug', { length: 255 }).unique().notNull(),
-  originalUrl: text('originalUrl').notNull(),
-  description: varchar('description', { length: 255 }),
-  clicks: integer('clicks').default(0).notNull(),
-  isActive: boolean('isActive').default(true),
-  createdById: integer('createdById').references(() => user.id, { onDelete: 'cascade' }).notNull(),
-  createdAt: timestamp('createdAt', { mode: 'date' }).$defaultFn(() => new Date()).notNull(),
-});
-
-// Relations (12-17)
+// Relations (12-16)
 
 export const literatureCategoryRelations = relations(literatureCategory, ({ many }) => ({
   items: many(literatureItem),
@@ -708,13 +695,6 @@ export const documentItemRelations = relations(documentItem, ({ one }) => ({
   }),
   uploadedBy: one(user, {
     fields: [documentItem.uploadedById],
-    references: [user.id],
-  }),
-}));
-
-export const shortlinkRelations = relations(shortlink, ({ one }) => ({
-  createdBy: one(user, {
-    fields: [shortlink.createdById],
     references: [user.id],
   }),
 }));

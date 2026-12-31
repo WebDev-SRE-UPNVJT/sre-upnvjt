@@ -16,7 +16,6 @@ export default function robots() {
           "/api/",
           "/login",
           "/register",
-          "/s/",
         ],
       },
       {
@@ -32,7 +31,6 @@ export default function robots() {
           "/api/",
           "/login",
           "/register",
-          "/s/",
         ],
       },
     ],

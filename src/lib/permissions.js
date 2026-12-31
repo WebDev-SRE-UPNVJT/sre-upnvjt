@@ -28,7 +28,6 @@ export const DASHBOARD_MODULE_CATEGORIES = [
     name: "Public & Media",
     modules: [
       { id: "content", label: "Articles & News", path: "/content", desc: "Manajemen artikel dan berita publik SRE" },
-      { id: "shortlinks", label: "SRE Shortlinks", path: "/shortlinks", desc: "Custom shortlink management (sre-upnvjt.com/s/...)" },
       { id: "testimonials", label: "Testimonials", path: "/testimonials", desc: "Ulasan dan testimoni publik" },
       { id: "merchandise", label: "Merchandise Store", path: "/merch", desc: "Katalog produk dan penjualan merchandise" },
       { id: "partners", label: "Corporate Partners", path: "/partners", desc: "Manajemen partner industri dan sponsor" },
