@@ -70,7 +70,31 @@ function Avatar({ name, url, size = "w-10 h-10", borderCls = "", shadowCls = "",
   );
 }
 
-// ─── Canvas Share Card Generator (1080x1350 Editorial Poster) ─────────────────
+// ─── Canvas Share Card Generator (1080x1920 IG Story 9:16 Editorial Poster) ────
+function resolveProjectFonts() {
+  if (typeof window === "undefined") {
+    return {
+      display: "Outfit, Montserrat, sans-serif",
+      sans: "Inter, sans-serif",
+    };
+  }
+  const rootStyle = getComputedStyle(document.documentElement);
+  const bodyStyle = getComputedStyle(document.body);
+  const rawDisplay =
+    rootStyle.getPropertyValue("--font-display").trim() ||
+    bodyStyle.getPropertyValue("--font-display").trim();
+  const rawSans =
+    rootStyle.getPropertyValue("--font-sans").trim() ||
+    bodyStyle.fontFamily;
+  const h1 = document.querySelector("h1");
+  const h1Font = h1 ? getComputedStyle(h1).fontFamily : "";
+
+  return {
+    display: h1Font || rawDisplay || "Outfit, Montserrat, sans-serif",
+    sans: rawSans || "Inter, sans-serif",
+  };
+}
+
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || "").trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [""];
@@ -93,45 +117,48 @@ function generateShareCardDataUrl({ member, levelData, totalMembers }) {
   if (typeof document === "undefined" || !member || !levelData) return null;
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
-  canvas.height = 1350;
+  canvas.height = 1920;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
+  const { display, sans } = resolveProjectFonts();
   const W = 1080;
-  const H = 1350;
-  const PAD = 76;
+  const H = 1920;
+  const PAD = 84;
+  const INNER_W = W - PAD * 2;
 
   // 1. Solid deep forest ground (--color-canvas dark: #07130e)
   ctx.fillStyle = "#07130e";
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle architectural grid lines (structural, low contrast 4%)
+  // Subtle architectural vertical column lines
   ctx.strokeStyle = "rgba(211, 224, 216, 0.045)";
   ctx.lineWidth = 1;
-  for (let x = PAD; x <= W - PAD; x += (W - PAD * 2) / 4) {
+  for (let x = PAD; x <= W - PAD; x += INNER_W / 4) {
     ctx.beginPath();
-    ctx.moveTo(x, 148);
-    ctx.lineTo(x, H - 96);
+    ctx.moveTo(x, 220);
+    ctx.lineTo(x, H - 180);
     ctx.stroke();
   }
 
   // 2. Signature SRE Warm Cream Top Band (--color-canvas-warm: #e8ecc4)
+  // Positioned so text sits cleanly below Instagram Story top chrome
   ctx.fillStyle = "#e8ecc4";
-  ctx.fillRect(0, 0, W, 148);
+  ctx.fillRect(0, 0, W, 228);
 
   ctx.fillStyle = "#131f1c";
-  ctx.font = "900 32px system-ui, -apple-system, sans-serif";
+  ctx.font = `800 36px ${display}`;
   ctx.textAlign = "left";
-  ctx.fillText("SRE UPNVJT", PAD, 88);
+  ctx.fillText("SRE UPNVJT", PAD, 166);
 
   ctx.fillStyle = "#065f46";
-  ctx.font = "800 22px system-ui, -apple-system, sans-serif";
+  ctx.font = `700 22px ${sans}`;
   ctx.textAlign = "right";
-  ctx.fillText("MEMBER LEADERBOARD", W - PAD, 86);
+  ctx.fillText("LEADERBOARD STANDINGS", W - PAD, 164);
 
-  // Accent emerald rule under header band
+  // Crisp emerald rule under header band
   ctx.fillStyle = "#10b981";
-  ctx.fillRect(0, 148, W, 6);
+  ctx.fillRect(0, 228, W, 8);
 
   // 3. Monumental Asymmetric Rank Block
   const rankAccent =
@@ -145,55 +172,54 @@ function generateShareCardDataUrl({ member, levelData, totalMembers }) {
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#98aea4";
-  ctx.font = "700 22px system-ui, -apple-system, sans-serif";
-  ctx.fillText("CURRENT STANDING", PAD, 240);
+  ctx.font = `600 24px ${sans}`;
+  ctx.fillText("CURRENT STANDING", PAD, 352);
 
   const rankText = `#${member.rank}`;
   ctx.fillStyle = rankAccent;
-  ctx.font = "900 270px system-ui, -apple-system, sans-serif";
-  ctx.fillText(rankText, PAD - 8, 490);
+  ctx.font = `800 330px ${display}`;
+  ctx.fillText(rankText, PAD - 10, 650);
 
   const rankWidth = ctx.measureText(rankText).width;
-  const metaX = Math.min(PAD + rankWidth + 32, 660);
+  const metaX = Math.min(PAD + rankWidth + 36, 670);
 
   // Vertical hairline beside rank numeral
   ctx.fillStyle = "#1f332a";
-  ctx.fillRect(metaX - 18, 305, 2, 185);
+  ctx.fillRect(metaX - 20, 430, 2, 220);
 
   ctx.fillStyle = "#e8ecc4";
-  ctx.font = "800 34px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`OF ${totalMembers}`, metaX + 10, 425);
+  ctx.font = `800 40px ${display}`;
+  ctx.fillText(`OF ${totalMembers}`, metaX + 12, 578);
   ctx.fillStyle = "#98aea4";
-  ctx.font = "600 22px system-ui, -apple-system, sans-serif";
-  ctx.fillText("ACTIVE MEMBERS", metaX + 10, 465);
+  ctx.font = `500 24px ${sans}`;
+  ctx.fillText("ACTIVE MEMBERS", metaX + 12, 622);
 
   // Hairline divider
   ctx.fillStyle = "#1f332a";
-  ctx.fillRect(PAD, 550, W - PAD * 2, 2);
+  ctx.fillRect(PAD, 742, INNER_W, 2);
 
   // 4. Member Name & Division
   ctx.fillStyle = "#ffffff";
-  ctx.font = "900 62px system-ui, -apple-system, sans-serif";
-  const nameLines = wrapCanvasText(ctx, member.name || "Member", W - PAD * 2);
-  let nameY = 640;
+  ctx.font = `800 74px ${display}`;
+  const nameLines = wrapCanvasText(ctx, member.name || "Member", INNER_W);
+  let nameY = 852;
   nameLines.forEach((line) => {
     ctx.fillText(line, PAD, nameY);
-    nameY += 74;
+    nameY += 88;
   });
 
   if (member.divisionName) {
     ctx.fillStyle = "#e8ecc4";
-    ctx.font = "600 28px system-ui, -apple-system, sans-serif";
-    ctx.fillText(member.divisionName, PAD, nameY + 6);
+    ctx.font = `500 32px ${sans}`;
+    ctx.fillText(member.divisionName, PAD, nameY + 14);
   }
 
-  // 5. Level Progress Track (grounded real progress bar toward 3,000 XP cap)
-  const progY = 820;
-  const barW = W - PAD * 2;
+  // 5. Level Progress Track (toward 3,000 XP cap)
+  const progY = 1130;
   const pct = Math.min(Math.max(levelData.progressPercentage ?? 0, 0), 100);
 
   ctx.fillStyle = "#98aea4";
-  ctx.font = "700 20px system-ui, -apple-system, sans-serif";
+  ctx.font = `600 22px ${sans}`;
   ctx.textAlign = "left";
   ctx.fillText(
     levelData.nextTier
@@ -205,20 +231,20 @@ function generateShareCardDataUrl({ member, levelData, totalMembers }) {
 
   ctx.textAlign = "right";
   ctx.fillStyle = "#34d399";
-  ctx.font = "800 22px system-ui, -apple-system, sans-serif";
+  ctx.font = `700 24px ${display}`;
   ctx.fillText(`${Math.round(pct)}%`, W - PAD, progY);
 
   // Flat architectural progress track
   ctx.fillStyle = "#152921";
-  ctx.fillRect(PAD, progY + 20, barW, 14);
+  ctx.fillRect(PAD, progY + 24, INNER_W, 16);
   ctx.fillStyle = rankAccent;
-  ctx.fillRect(PAD, progY + 20, Math.max(14, (barW * pct) / 100), 14);
+  ctx.fillRect(PAD, progY + 24, Math.max(16, (INNER_W * pct) / 100), 16);
 
-  // 6. Crisp 2-Column Ledger (Sharp architectural corners, no pill bubbles)
-  const ledgerY = 910;
-  const ledgerH = 260;
-  const gap = 24;
-  const colW = (barW - gap) / 2;
+  // 6. Crisp 2-Column Ledger
+  const ledgerY = 1236;
+  const ledgerH = 310;
+  const gap = 28;
+  const colW = (INNER_W - gap) / 2;
 
   // Left cell: Level
   ctx.fillStyle = "#0b1b14";
@@ -229,16 +255,16 @@ function generateShareCardDataUrl({ member, levelData, totalMembers }) {
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#98aea4";
-  ctx.font = "700 20px system-ui, -apple-system, sans-serif";
-  ctx.fillText("LEVEL TIER", PAD + 36, ledgerY + 56);
+  ctx.font = `600 22px ${sans}`;
+  ctx.fillText("LEVEL TIER", PAD + 40, ledgerY + 66);
 
   ctx.fillStyle = "#34d399";
-  ctx.font = "900 72px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`Lv. ${levelData.currentLevel}`, PAD + 36, ledgerY + 148);
+  ctx.font = `800 84px ${display}`;
+  ctx.fillText(`Lv. ${levelData.currentLevel}`, PAD + 40, ledgerY + 174);
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = "700 28px system-ui, -apple-system, sans-serif";
-  ctx.fillText(levelData.levelName, PAD + 36, ledgerY + 206);
+  ctx.font = `600 30px ${sans}`;
+  ctx.fillText(levelData.levelName, PAD + 40, ledgerY + 244);
 
   // Right cell: Total XP
   const rightX = PAD + colW + gap;
@@ -248,34 +274,34 @@ function generateShareCardDataUrl({ member, levelData, totalMembers }) {
   ctx.strokeRect(rightX, ledgerY, colW, ledgerH);
 
   ctx.fillStyle = "#98aea4";
-  ctx.font = "700 20px system-ui, -apple-system, sans-serif";
-  ctx.fillText("ACCUMULATED XP", rightX + 36, ledgerY + 56);
+  ctx.font = `600 22px ${sans}`;
+  ctx.fillText("ACCUMULATED XP", rightX + 40, ledgerY + 66);
 
   ctx.fillStyle = "#e8ecc4";
-  ctx.font = "900 72px system-ui, -apple-system, sans-serif";
-  ctx.fillText((member.xp ?? 0).toLocaleString(), rightX + 36, ledgerY + 148);
+  ctx.font = `800 84px ${display}`;
+  ctx.fillText((member.xp ?? 0).toLocaleString(), rightX + 40, ledgerY + 174);
 
   ctx.fillStyle = "#98aea4";
-  ctx.font = "600 24px system-ui, -apple-system, sans-serif";
+  ctx.font = `500 26px ${sans}`;
   ctx.fillText(
     levelData.nextLevelXp ? `${(levelData.xpToNextLevel ?? 0).toLocaleString()} XP to next` : "Top Tier Achieved",
-    rightX + 36,
-    ledgerY + 206
+    rightX + 40,
+    ledgerY + 244
   );
 
-  // 7. Footer Rule & Metadata
+  // 7. Footer Rule & Metadata (above IG Story bottom reply bar)
   ctx.fillStyle = "#1f332a";
-  ctx.fillRect(PAD, H - 108, barW, 2);
+  ctx.fillRect(PAD, H - 230, INNER_W, 2);
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#e8ecc4";
-  ctx.font = "700 22px system-ui, -apple-system, sans-serif";
-  ctx.fillText("sreupnjatim.com", PAD, H - 58);
+  ctx.font = `700 24px ${display}`;
+  ctx.fillText("sreupnjatim.com", PAD, H - 172);
 
   ctx.textAlign = "right";
   ctx.fillStyle = "#98aea4";
-  ctx.font = "600 20px system-ui, -apple-system, sans-serif";
-  ctx.fillText("UPN VETERAN JAWA TIMUR", W - PAD, H - 58);
+  ctx.font = `500 22px ${sans}`;
+  ctx.fillText("UPN VETERAN JAWA TIMUR", W - PAD, H - 172);
 
   return canvas.toDataURL("image/png");
 }
@@ -307,8 +333,11 @@ export default function LeaderboardMemberClient({ initialLeaderboard, currentUse
     ? `Peringkat #${currentUser.rank} dari ${leaderboard.length} anggota di Leaderboard SRE UPNVJT dengan ${(currentUser.xp ?? 0).toLocaleString()} XP (Lv. ${currentUserLevel.currentLevel} ${currentUserLevel.levelName}).`
     : "";
 
-  const handleOpenShare = () => {
+  const handleOpenShare = async () => {
     if (!currentUser || !currentUserLevel) return;
+    if (document.fonts?.ready) {
+      await document.fonts.ready;
+    }
     const dataUrl = generateShareCardDataUrl({
       member: currentUser,
       levelData: currentUserLevel,
@@ -771,13 +800,13 @@ export default function LeaderboardMemberClient({ initialLeaderboard, currentUse
                 {/* Left: Poster Preview Stage */}
                 <div className="bg-[#f3f8f5] dark:bg-[#050e0a] border-b sm:border-b-0 sm:border-r border-[#d3e0d8] dark:border-[#1f332a] p-5 flex items-center justify-center">
                   {shareImageUrl && (
-                    <div className="w-[180px] sm:w-full rounded-[11px] overflow-hidden border border-[#d3e0d8] dark:border-[#4e7a66] bg-[#07130e]">
+                    <div className="w-[165px] sm:w-[195px] aspect-[9/16] rounded-[11px] overflow-hidden border border-[#d3e0d8] dark:border-[#4e7a66] bg-[#07130e]">
                       <img
                         src={shareImageUrl}
                         alt={`Kartu peringkat #${currentUser.rank}`}
-                        width={240}
-                        height={300}
-                        className="w-full h-auto block"
+                        width={195}
+                        height={347}
+                        className="w-full h-full object-cover block"
                       />
                     </div>
                   )}
@@ -792,7 +821,7 @@ export default function LeaderboardMemberClient({ initialLeaderboard, currentUse
                           Bagikan Peringkat
                         </h2>
                         <p className="text-xs text-[#4e635b] dark:text-[#98aea4] mt-0.5">
-                          Simpan poster 1080×1350 atau bagikan langsung ke media sosial.
+                          Format Story 9:16 (1080×1920) siap unggah ke Instagram & WhatsApp.
                         </p>
                       </div>
                       <button
