@@ -70,15 +70,23 @@ function Avatar({ name, url, size = "w-10 h-10", borderCls = "", shadowCls = "",
   );
 }
 
-// ─── Canvas Share Card Generator (1080x1350 Story Card) ─────────────────────
-function drawRoundedRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+// ─── Canvas Share Card Generator (1080x1350 Editorial Poster) ─────────────────
+function wrapCanvasText(ctx, text, maxWidth) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [""];
+  const lines = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const test = `${current} ${words[i]}`;
+    if (ctx.measureText(test).width <= maxWidth) {
+      current = test;
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  lines.push(current);
+  return lines.slice(0, 2);
 }
 
 function generateShareCardDataUrl({ member, levelData, totalMembers }) {
@@ -89,110 +97,185 @@ function generateShareCardDataUrl({ member, levelData, totalMembers }) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
-  // Background gradient
-  const bg = ctx.createLinearGradient(0, 0, 1080, 1350);
-  bg.addColorStop(0, "#05120d");
-  bg.addColorStop(0.55, "#071f16");
-  bg.addColorStop(1, "#040d0a");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 1080, 1350);
+  const W = 1080;
+  const H = 1350;
+  const PAD = 76;
 
-  // Subtle top emerald accent glow
-  const glow = ctx.createRadialGradient(540, 260, 40, 540, 260, 480);
-  glow.addColorStop(0, "rgba(16, 185, 129, 0.28)");
-  glow.addColorStop(1, "rgba(16, 185, 129, 0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, 1080, 900);
+  // 1. Solid deep forest ground (--color-canvas dark: #07130e)
+  ctx.fillStyle = "#07130e";
+  ctx.fillRect(0, 0, W, H);
 
-  // Outer frame
-  ctx.strokeStyle = "rgba(52, 211, 153, 0.25)";
-  ctx.lineWidth = 3;
-  drawRoundedRect(ctx, 56, 56, 968, 1238, 44);
-  ctx.stroke();
-
-  // Header brand
-  ctx.fillStyle = "#34d399";
-  ctx.font = "bold 28px system-ui, -apple-system, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("SRE UPNVJT · HALL OF FAME", 540, 150);
-
-  ctx.fillStyle = "rgba(255, 255, 255, 0.6)";
-  ctx.font = "600 24px system-ui, -apple-system, sans-serif";
-  ctx.fillText("MEMBER XP LEADERBOARD", 540, 195);
-
-  // Rank Badge Circle
-  const isTop3 = member.rank <= 3;
-  const badgeColor = member.rank === 1 ? "#fbbf24" : member.rank === 2 ? "#cbd5e1" : member.rank === 3 ? "#fb923c" : "#10b981";
-  ctx.beginPath();
-  ctx.arc(540, 430, 148, 0, Math.PI * 2);
-  ctx.fillStyle = isTop3 ? "rgba(251, 191, 36, 0.12)" : "rgba(16, 185, 129, 0.12)";
-  ctx.fill();
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = badgeColor;
-  ctx.stroke();
-
-  ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
-  ctx.font = "bold 26px system-ui, -apple-system, sans-serif";
-  ctx.fillText("RANK", 540, 365);
-
-  ctx.fillStyle = badgeColor;
-  ctx.font = "900 120px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`#${member.rank}`, 540, 485);
-
-  // Member Name
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "900 54px system-ui, -apple-system, sans-serif";
-  const displayName = (member.name || "Member").slice(0, 26);
-  ctx.fillText(displayName, 540, 675);
-
-  // Division
-  if (member.divisionName) {
-    ctx.fillStyle = "rgba(232, 236, 196, 0.85)";
-    ctx.font = "600 28px system-ui, -apple-system, sans-serif";
-    ctx.fillText(member.divisionName.slice(0, 36), 540, 728);
+  // Subtle architectural grid lines (structural, low contrast 4%)
+  ctx.strokeStyle = "rgba(211, 224, 216, 0.045)";
+  ctx.lineWidth = 1;
+  for (let x = PAD; x <= W - PAD; x += (W - PAD * 2) / 4) {
+    ctx.beginPath();
+    ctx.moveTo(x, 148);
+    ctx.lineTo(x, H - 96);
+    ctx.stroke();
   }
 
-  // Stats Box (Level + XP)
-  drawRoundedRect(ctx, 116, 800, 848, 230, 32);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // 2. Signature SRE Warm Cream Top Band (--color-canvas-warm: #e8ecc4)
+  ctx.fillStyle = "#e8ecc4";
+  ctx.fillRect(0, 0, W, 148);
 
-  // Divider inside stats box
-  ctx.beginPath();
-  ctx.moveTo(540, 836);
-  ctx.lineTo(540, 994);
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
-  ctx.stroke();
+  ctx.fillStyle = "#131f1c";
+  ctx.font = "900 32px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("SRE UPNVJT", PAD, 88);
 
-  // Left stat: Level
-  ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
-  ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
-  ctx.fillText("LEVEL TIER", 328, 868);
-  ctx.fillStyle = "#34d399";
-  ctx.font = "900 52px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`Lv. ${levelData.currentLevel}`, 328, 932);
+  ctx.fillStyle = "#065f46";
+  ctx.font = "800 22px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText("MEMBER LEADERBOARD", W - PAD, 86);
+
+  // Accent emerald rule under header band
+  ctx.fillStyle = "#10b981";
+  ctx.fillRect(0, 148, W, 6);
+
+  // 3. Monumental Asymmetric Rank Block
+  const rankAccent =
+    member.rank === 1
+      ? "#fbbf24"
+      : member.rank === 2
+      ? "#e2e8f0"
+      : member.rank === 3
+      ? "#fb923c"
+      : "#34d399";
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#98aea4";
+  ctx.font = "700 22px system-ui, -apple-system, sans-serif";
+  ctx.fillText("CURRENT STANDING", PAD, 240);
+
+  const rankText = `#${member.rank}`;
+  ctx.fillStyle = rankAccent;
+  ctx.font = "900 270px system-ui, -apple-system, sans-serif";
+  ctx.fillText(rankText, PAD - 8, 490);
+
+  const rankWidth = ctx.measureText(rankText).width;
+  const metaX = Math.min(PAD + rankWidth + 32, 660);
+
+  // Vertical hairline beside rank numeral
+  ctx.fillStyle = "#1f332a";
+  ctx.fillRect(metaX - 18, 305, 2, 185);
+
+  ctx.fillStyle = "#e8ecc4";
+  ctx.font = "800 34px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`OF ${totalMembers}`, metaX + 10, 425);
+  ctx.fillStyle = "#98aea4";
+  ctx.font = "600 22px system-ui, -apple-system, sans-serif";
+  ctx.fillText("ACTIVE MEMBERS", metaX + 10, 465);
+
+  // Hairline divider
+  ctx.fillStyle = "#1f332a";
+  ctx.fillRect(PAD, 550, W - PAD * 2, 2);
+
+  // 4. Member Name & Division
   ctx.fillStyle = "#ffffff";
-  ctx.font = "700 26px system-ui, -apple-system, sans-serif";
-  ctx.fillText(levelData.levelName, 328, 976);
+  ctx.font = "900 62px system-ui, -apple-system, sans-serif";
+  const nameLines = wrapCanvasText(ctx, member.name || "Member", W - PAD * 2);
+  let nameY = 640;
+  nameLines.forEach((line) => {
+    ctx.fillText(line, PAD, nameY);
+    nameY += 74;
+  });
 
-  // Right stat: Total XP
-  ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
-  ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
-  ctx.fillText("TOTAL XP", 752, 868);
-  ctx.fillStyle = "#fbbf24";
-  ctx.font = "900 56px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`${(member.xp ?? 0).toLocaleString()}`, 752, 938);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
-  ctx.font = "600 24px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`dari ${totalMembers} anggota`, 752, 978);
+  if (member.divisionName) {
+    ctx.fillStyle = "#e8ecc4";
+    ctx.font = "600 28px system-ui, -apple-system, sans-serif";
+    ctx.fillText(member.divisionName, PAD, nameY + 6);
+  }
 
-  // Footer URL
-  ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+  // 5. Level Progress Track (grounded real progress bar toward 3,000 XP cap)
+  const progY = 820;
+  const barW = W - PAD * 2;
+  const pct = Math.min(Math.max(levelData.progressPercentage ?? 0, 0), 100);
+
+  ctx.fillStyle = "#98aea4";
+  ctx.font = "700 20px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(
+    levelData.nextTier
+      ? `PROGRESS TO LV. ${levelData.nextTier.level} (${levelData.nextTier.name.toUpperCase()})`
+      : "MAX LEVEL REACHED (3,000+ XP)",
+    PAD,
+    progY
+  );
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#34d399";
+  ctx.font = "800 22px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`${Math.round(pct)}%`, W - PAD, progY);
+
+  // Flat architectural progress track
+  ctx.fillStyle = "#152921";
+  ctx.fillRect(PAD, progY + 20, barW, 14);
+  ctx.fillStyle = rankAccent;
+  ctx.fillRect(PAD, progY + 20, Math.max(14, (barW * pct) / 100), 14);
+
+  // 6. Crisp 2-Column Ledger (Sharp architectural corners, no pill bubbles)
+  const ledgerY = 910;
+  const ledgerH = 260;
+  const gap = 24;
+  const colW = (barW - gap) / 2;
+
+  // Left cell: Level
+  ctx.fillStyle = "#0b1b14";
+  ctx.fillRect(PAD, ledgerY, colW, ledgerH);
+  ctx.strokeStyle = "#1f332a";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(PAD, ledgerY, colW, ledgerH);
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#98aea4";
+  ctx.font = "700 20px system-ui, -apple-system, sans-serif";
+  ctx.fillText("LEVEL TIER", PAD + 36, ledgerY + 56);
+
+  ctx.fillStyle = "#34d399";
+  ctx.font = "900 72px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`Lv. ${levelData.currentLevel}`, PAD + 36, ledgerY + 148);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "700 28px system-ui, -apple-system, sans-serif";
+  ctx.fillText(levelData.levelName, PAD + 36, ledgerY + 206);
+
+  // Right cell: Total XP
+  const rightX = PAD + colW + gap;
+  ctx.fillStyle = "#0b1b14";
+  ctx.fillRect(rightX, ledgerY, colW, ledgerH);
+  ctx.strokeStyle = "#1f332a";
+  ctx.strokeRect(rightX, ledgerY, colW, ledgerH);
+
+  ctx.fillStyle = "#98aea4";
+  ctx.font = "700 20px system-ui, -apple-system, sans-serif";
+  ctx.fillText("ACCUMULATED XP", rightX + 36, ledgerY + 56);
+
+  ctx.fillStyle = "#e8ecc4";
+  ctx.font = "900 72px system-ui, -apple-system, sans-serif";
+  ctx.fillText((member.xp ?? 0).toLocaleString(), rightX + 36, ledgerY + 148);
+
+  ctx.fillStyle = "#98aea4";
   ctx.font = "600 24px system-ui, -apple-system, sans-serif";
-  ctx.fillText("sreupnjatim.com", 540, 1210);
+  ctx.fillText(
+    levelData.nextLevelXp ? `${(levelData.xpToNextLevel ?? 0).toLocaleString()} XP to next` : "Top Tier Achieved",
+    rightX + 36,
+    ledgerY + 206
+  );
+
+  // 7. Footer Rule & Metadata
+  ctx.fillStyle = "#1f332a";
+  ctx.fillRect(PAD, H - 108, barW, 2);
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#e8ecc4";
+  ctx.font = "700 22px system-ui, -apple-system, sans-serif";
+  ctx.fillText("sreupnjatim.com", PAD, H - 58);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#98aea4";
+  ctx.font = "600 20px system-ui, -apple-system, sans-serif";
+  ctx.fillText("UPN VETERAN JAWA TIMUR", W - PAD, H - 58);
 
   return canvas.toDataURL("image/png");
 }
